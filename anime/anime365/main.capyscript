@@ -433,28 +433,97 @@ function latestGallery(latestPage, latestSize) {
     return latestItems;
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    galleryPage = page;
-    if (galleryPage == null || galleryPage < 1) {
-        galleryPage = 1;
-    }
-    gallerySize = pageSize;
-    if (gallerySize == null || gallerySize < 1) {
-        gallerySize = defaultPageSize();
-    }
-    galleryText = textOrEmpty(query);
-    galleryFilterQuery = filterQuery(filters);
-    if (galleryText != "") {
-        return catalogGallery(galleryPage, gallerySize, galleryFilterQuery, "", galleryText);
-    }
-    galleryFeed = textOrEmpty(feed);
-    if (galleryFeed == "" || galleryFeed == "latest") {
-        if (galleryFilterQuery == "") {
-            return latestGallery(galleryPage, gallerySize);
+class Extension extends AnimeSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        galleryPage = page;
+        if (galleryPage == null || galleryPage < 1) {
+            galleryPage = 1;
         }
-        galleryFeed = "top";
+        gallerySize = pageSize;
+        if (gallerySize == null || gallerySize < 1) {
+            gallerySize = defaultPageSize();
+        }
+        galleryText = textOrEmpty(query);
+        galleryFilterQuery = filterQuery(filters);
+        if (galleryText != "") {
+            return catalogGallery(galleryPage, gallerySize, galleryFilterQuery, "", galleryText);
+        }
+        galleryFeed = textOrEmpty(feed);
+        if (galleryFeed == "" || galleryFeed == "latest") {
+            if (galleryFilterQuery == "") {
+                return latestGallery(galleryPage, gallerySize);
+            }
+            galleryFeed = "top";
+        }
+        return catalogGallery(galleryPage, gallerySize, galleryFilterQuery, galleryFeed, "");
     }
-    return catalogGallery(galleryPage, gallerySize, galleryFilterQuery, galleryFeed, "");
+
+    override function getConcrete(uid, data) {
+        concreteId = textOrEmpty(uid);
+        concreteData = data;
+        if (concreteData == null) {
+            concreteData = {};
+        }
+        if (isDigitsOnly(concreteId) == false) {
+            throwSourceError("notFound", concreteId + " is not an Anime365 title");
+        }
+        concreteLabel = "title " + concreteId;
+        concreteSeries = apiRequest("/series/" + concreteId + "?fields=" + concreteFields(), concreteLabel);
+        if (concreteSeries == null) {
+            throwSourceError("notFound", concreteLabel + " is no longer on Anime365");
+        }
+        if (concreteSeries["id"] == null) {
+            throwSourceError("notFound", concreteLabel + " is no longer on Anime365");
+        }
+
+        concreteName = seriesName(concreteSeries);
+        if (concreteName == "") {
+            concreteName = textOrEmpty(concreteData["title"]);
+        }
+        if (concreteName == "") {
+            concreteName = concreteId;
+        }
+        concreteCover = seriesCover(concreteSeries, true);
+        if (concreteCover == "") {
+            concreteCover = textOrEmpty(concreteData["cover"]);
+        }
+
+        episodeInfo = activeEpisodes(concreteSeries["episodes"]);
+        concreteGroups = [];
+        if (episodeInfo["list"].isEmpty == false) {
+            collectedTranslations = loadTranslations(concreteId, selectedTranslationTypes(), episodeInfo["indexById"]);
+            concreteGroups = buildTranslationGroups(concreteId, collectedTranslations, episodeInfo["list"]);
+        }
+
+        concreteStatus = statusUndefined();
+        if (seriesIsAiring(concreteSeries)) {
+            concreteStatus = ongoingStatus();
+        } else if (episodeInfo["released"]) {
+            concreteStatus = statusReleased();
+        }
+        concreteUrl = siteUrl(concreteSeries["url"]);
+        if (concreteUrl == "") {
+            concreteUrl = null;
+        }
+
+        return buildConcrete({
+            "uid": concreteId,
+            "cover": concreteCover,
+            "title": concreteName,
+            "alternativeTitles": seriesAlternatives(concreteSeries, concreteName),
+            "description": seriesDescription(concreteSeries["descriptions"]),
+            "tags": seriesTags(concreteSeries),
+            "status": concreteStatus,
+            "groups": concreteGroups,
+            "year": seriesYear(concreteSeries),
+            "rating": seriesRating(concreteSeries),
+            "url": concreteUrl
+        });
+    }
+
+    override function passProtector(body, headers, cookies) {
+        return null;
+    }
 }
 
 function insertByOrder(orderedList, orderedEntry, entryOrder) {
@@ -797,71 +866,4 @@ function seriesAlternatives(altSeries, altShownName) {
         }
     }
     return altNames;
-}
-
-function getConcrete(uid, data) {
-    concreteId = textOrEmpty(uid);
-    concreteData = data;
-    if (concreteData == null) {
-        concreteData = {};
-    }
-    if (isDigitsOnly(concreteId) == false) {
-        throwSourceError("notFound", concreteId + " is not an Anime365 title");
-    }
-    concreteLabel = "title " + concreteId;
-    concreteSeries = apiRequest("/series/" + concreteId + "?fields=" + concreteFields(), concreteLabel);
-    if (concreteSeries == null) {
-        throwSourceError("notFound", concreteLabel + " is no longer on Anime365");
-    }
-    if (concreteSeries["id"] == null) {
-        throwSourceError("notFound", concreteLabel + " is no longer on Anime365");
-    }
-
-    concreteName = seriesName(concreteSeries);
-    if (concreteName == "") {
-        concreteName = textOrEmpty(concreteData["title"]);
-    }
-    if (concreteName == "") {
-        concreteName = concreteId;
-    }
-    concreteCover = seriesCover(concreteSeries, true);
-    if (concreteCover == "") {
-        concreteCover = textOrEmpty(concreteData["cover"]);
-    }
-
-    episodeInfo = activeEpisodes(concreteSeries["episodes"]);
-    concreteGroups = [];
-    if (episodeInfo["list"].isEmpty == false) {
-        collectedTranslations = loadTranslations(concreteId, selectedTranslationTypes(), episodeInfo["indexById"]);
-        concreteGroups = buildTranslationGroups(concreteId, collectedTranslations, episodeInfo["list"]);
-    }
-
-    concreteStatus = statusUndefined();
-    if (seriesIsAiring(concreteSeries)) {
-        concreteStatus = ongoingStatus();
-    } else if (episodeInfo["released"]) {
-        concreteStatus = statusReleased();
-    }
-    concreteUrl = siteUrl(concreteSeries["url"]);
-    if (concreteUrl == "") {
-        concreteUrl = null;
-    }
-
-    return buildConcrete({
-        "uid": concreteId,
-        "cover": concreteCover,
-        "title": concreteName,
-        "alternativeTitles": seriesAlternatives(concreteSeries, concreteName),
-        "description": seriesDescription(concreteSeries["descriptions"]),
-        "tags": seriesTags(concreteSeries),
-        "status": concreteStatus,
-        "groups": concreteGroups,
-        "year": seriesYear(concreteSeries),
-        "rating": seriesRating(concreteSeries),
-        "url": concreteUrl
-    });
-}
-
-function passProtector(body, headers, cookies) {
-    return null;
 }
