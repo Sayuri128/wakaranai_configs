@@ -38,8 +38,8 @@ void main() {
   });
 
   group('config', () {
-    test('declares api 2 with feeds, pagination and text settings', () {
-      expect(config.apiVersion, 2);
+    test('declares api 3 with feeds, pagination and text settings', () {
+      expect(config.apiVersion, 3);
       expect(config.feeds.map((feed) => feed.id), ['all', 'new', 'updated']);
       expect(config.pagination!.defaultPageSize, 20);
       expect(config.preferences.map((preference) => preference.key),

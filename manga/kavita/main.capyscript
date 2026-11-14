@@ -264,32 +264,88 @@ function gallerySortOptions(sortQuery, sortFeed) {
     return {"sortField": 1, "isAscending": true};
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    gallerySize = galleryPageSize(pageSize);
-    galleryPage = page;
-    if (galleryPage < 1) {
-        galleryPage = 1;
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        gallerySize = galleryPageSize(pageSize);
+        galleryPage = page;
+        if (galleryPage < 1) {
+            galleryPage = 1;
+        }
+        searchText = "";
+        if (query != null) {
+            searchText = query.trim();
+        }
+        filterBody = {
+            "id": 0,
+            "name": "",
+            "statements": galleryStatements(searchText, filters, selectedLibraryIds()),
+            "combination": 1,
+            "sortOptions": gallerySortOptions(searchText, feed),
+            "limitTo": 0
+        };
+        seriesList = kavitaPost("/api/Series/all-v2", {"PageNumber": galleryPage, "PageSize": gallerySize}, filterBody, "series list");
+        serverUrl = kavitaServerUrl();
+        apiKey = kavitaApiKey();
+        galleryItems = [];
+        for (si = 0; si < seriesList.length; si = si + 1) {
+            galleryItems.push(seriesGalleryItem(serverUrl, apiKey, seriesList[si]));
+        }
+        return galleryItems;
     }
-    searchText = "";
-    if (query != null) {
-        searchText = query.trim();
+
+    override function getConcrete(uid) {
+        serverUrl = kavitaServerUrl();
+        apiKey = kavitaApiKey();
+        concreteSeries = kavitaGet("/api/Series/" + uid, {}, "series details");
+        concreteMetadata = kavitaGet("/api/Series/metadata", {"seriesId": uid}, "series metadata");
+        concreteVolumes = kavitaGet("/api/Series/volumes", {"seriesId": uid}, "series volumes");
+        concreteTitle = seriesTitleOf(concreteSeries);
+        concreteDescription = concreteMetadata["summary"];
+        if (concreteDescription == null) {
+            concreteDescription = "";
+        }
+        concreteYear = null;
+        if (concreteMetadata["releaseYear"] != null && concreteMetadata["releaseYear"] > 0) {
+            concreteYear = concreteMetadata["releaseYear"];
+        }
+        concreteCover = seriesCoverUrl(serverUrl, apiKey, uid);
+        concreteTags = seriesTags(concreteMetadata);
+        concreteStatus = seriesStatusOf(concreteMetadata["publicationStatus"]);
+        concreteAlternatives = alternativeTitlesOf(concreteSeries, concreteTitle);
+        concreteAuthors = namesOf(concreteMetadata["writers"], "name");
+        concreteArtists = artistNames(concreteMetadata);
+        concreteUrl = serverUrl + "/library/" + parseString(concreteSeries["libraryId"]) + "/series/" + uid;
+        concreteGroups = seriesChapters(concreteVolumes);
+        return buildConcrete({
+            "uid": uid,
+            "title": concreteTitle,
+            "cover": concreteCover,
+            "description": concreteDescription,
+            "tags": concreteTags,
+            "status": concreteStatus,
+            "alternativeTitles": concreteAlternatives,
+            "authors": concreteAuthors,
+            "artists": concreteArtists,
+            "year": concreteYear,
+            "url": concreteUrl,
+            "groups": concreteGroups
+        });
     }
-    filterBody = {
-        "id": 0,
-        "name": "",
-        "statements": galleryStatements(searchText, filters, selectedLibraryIds()),
-        "combination": 1,
-        "sortOptions": gallerySortOptions(searchText, feed),
-        "limitTo": 0
-    };
-    seriesList = kavitaPost("/api/Series/all-v2", {"PageNumber": galleryPage, "PageSize": gallerySize}, filterBody, "series list");
-    serverUrl = kavitaServerUrl();
-    apiKey = kavitaApiKey();
-    galleryItems = [];
-    for (si = 0; si < seriesList.length; si = si + 1) {
-        galleryItems.push(seriesGalleryItem(serverUrl, apiKey, seriesList[si]));
+
+    override function getPages(uid) {
+        serverUrl = kavitaServerUrl();
+        apiKey = kavitaApiKey();
+        chapterInfo = kavitaGet("/api/Reader/chapter-info", {"chapterId": uid, "extractPdf": true}, "chapter pages");
+        if (chapterInfo["seriesFormat"] == epubFormat()) {
+            throwSourceError("unsupported", "This chapter is a text EPUB; only comic pages can be shown");
+        }
+        pageCount = chapterInfo["pages"];
+        pageUrls = [];
+        for (pi = 0; pi < pageCount; pi = pi + 1) {
+            pageUrls.push(serverUrl + "/api/Reader/image?chapterId=" + uid + "&page=" + parseString(pi) + "&apiKey=" + urlEncode(apiKey) + "&extractPdf=true");
+        }
+        return buildPages({"uid": uid, "value": pageUrls});
     }
-    return galleryItems;
 }
 
 function seriesCoverUrl(coverServer, coverApiKey, coverSeriesId) {
@@ -526,64 +582,6 @@ function seriesChapters(chapterVolumes) {
     return chapterGroups;
 }
 
-function getConcrete(uid) {
-    serverUrl = kavitaServerUrl();
-    apiKey = kavitaApiKey();
-    concreteSeries = kavitaGet("/api/Series/" + uid, {}, "series details");
-    concreteMetadata = kavitaGet("/api/Series/metadata", {"seriesId": uid}, "series metadata");
-    concreteVolumes = kavitaGet("/api/Series/volumes", {"seriesId": uid}, "series volumes");
-    concreteTitle = seriesTitleOf(concreteSeries);
-    concreteDescription = concreteMetadata["summary"];
-    if (concreteDescription == null) {
-        concreteDescription = "";
-    }
-    concreteYear = null;
-    if (concreteMetadata["releaseYear"] != null && concreteMetadata["releaseYear"] > 0) {
-        concreteYear = concreteMetadata["releaseYear"];
-    }
-    concreteCover = seriesCoverUrl(serverUrl, apiKey, uid);
-    concreteTags = seriesTags(concreteMetadata);
-    concreteStatus = seriesStatusOf(concreteMetadata["publicationStatus"]);
-    concreteAlternatives = alternativeTitlesOf(concreteSeries, concreteTitle);
-    concreteAuthors = namesOf(concreteMetadata["writers"], "name");
-    concreteArtists = artistNames(concreteMetadata);
-    concreteUrl = serverUrl + "/library/" + parseString(concreteSeries["libraryId"]) + "/series/" + uid;
-    concreteGroups = seriesChapters(concreteVolumes);
-    return buildConcrete({
-        "uid": uid,
-        "title": concreteTitle,
-        "cover": concreteCover,
-        "description": concreteDescription,
-        "tags": concreteTags,
-        "status": concreteStatus,
-        "alternativeTitles": concreteAlternatives,
-        "authors": concreteAuthors,
-        "artists": concreteArtists,
-        "year": concreteYear,
-        "url": concreteUrl,
-        "groups": concreteGroups
-    });
-}
-
 function epubFormat() {
     return 3;
-}
-
-function getPages(uid) {
-    serverUrl = kavitaServerUrl();
-    apiKey = kavitaApiKey();
-    chapterInfo = kavitaGet("/api/Reader/chapter-info", {"chapterId": uid, "extractPdf": true}, "chapter pages");
-    if (chapterInfo["seriesFormat"] == epubFormat()) {
-        throwSourceError("unsupported", "This chapter is a text EPUB; only comic pages can be shown");
-    }
-    pageCount = chapterInfo["pages"];
-    pageUrls = [];
-    for (pi = 0; pi < pageCount; pi = pi + 1) {
-        pageUrls.push(serverUrl + "/api/Reader/image?chapterId=" + uid + "&page=" + parseString(pi) + "&apiKey=" + urlEncode(apiKey) + "&extractPdf=true");
-    }
-    return buildPages({"uid": uid, "value": pageUrls});
-}
-
-function getImageHeaders(uid) {
-    return {};
 }
