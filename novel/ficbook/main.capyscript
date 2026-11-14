@@ -13,13 +13,75 @@ function ficbookSafeRatings() {
     return ["5", "6", "7"];
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    if(page > 100) {
-        return [];
+class Extension extends NovelSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        if(page > 100) {
+            return [];
+        }
+        searchParams = ficbookSearchParams(page, query, filters, feed);
+        body = ficbookRequest("/find-fanfics-846555", searchParams, "ficbook gallery");
+        return ficbookGalleryItems(body);
     }
-    searchParams = ficbookSearchParams(page, query, filters, feed);
-    body = ficbookRequest("/find-fanfics-846555", searchParams, "ficbook gallery");
-    return ficbookGalleryItems(body);
+
+    override function getConcrete(uid, data) {
+        body = ficbookRequest("/readfic/" + uid, {}, "ficbook title");
+        document = createHTMLParser(body);
+        heading = document.querySelector("h1[itemprop='name']");
+        if(heading == null) {
+            heading = document.querySelector("h1.heading");
+        }
+        if(heading == null) {
+            ficbookRejectPage(body, "ficbook title");
+        }
+        details = ficbookDetails(document);
+        chapters = ficbookChapters(document, uid);
+        workUrl = ficbookBaseUrl() + "/readfic/" + uid;
+        groups = [];
+        if(chapters.length > 0) {
+            groups.push(buildChapterGroups({
+                "title": "Части",
+                "elements": chapters
+            }));
+        }
+        return buildConcrete({
+            "uid": uid,
+            "cover": ficbookConcreteCover(document),
+            "title": ficbookCollapse(heading.text),
+            "description": details["description"],
+            "tags": ficbookConcreteTags(document, details["fandoms"], details["tags"]),
+            "status": ficbookStatus(document),
+            "alternativeTitles": [],
+            "authors": ficbookAuthors(document),
+            "year": ficbookFirstYear(document),
+            "url": workUrl,
+            "groups": groups
+        });
+    }
+
+    override function getChapterText(uid, data) {
+        document = ficbookChapterDocument(uid);
+        content = document.querySelector("#content");
+        chapterHtml = ficbookParagraphs(ficbookInnerHtml(content));
+        if(ficbookIsBlank(chapterHtml)) {
+            throw "the chapter has no text (ficbook chapter text)";
+        }
+        if(getPreference("authorNotes") == true) {
+            chapterHtml = ficbookNoteHtml(document.querySelector(".part-comment-top .js-public-beta-comment-before")) + chapterHtml;
+            bottomNote = ficbookNoteHtml(document.querySelector(".part-comment-bottom .js-public-beta-comment-after"));
+            if(bottomNote != "") {
+                chapterHtml = chapterHtml + "<hr>" + bottomNote;
+            }
+        }
+        chapterTitle = "";
+        titleElement = document.querySelector("article#part_content h2");
+        if(titleElement != null) {
+            chapterTitle = ficbookCollapse(titleElement.text);
+        }
+        if(chapterTitle == "") {
+            return buildNovelChapter({"html": chapterHtml});
+        }
+        return buildNovelChapter({"html": chapterHtml, "title": chapterTitle});
+    }
 }
 
 function ficbookFeedSort(feedId) {
@@ -282,41 +344,6 @@ function ficbookCollapse(text) {
         }
     }
     return kept.join(" ");
-}
-
-function getConcrete(uid, data) {
-    body = ficbookRequest("/readfic/" + uid, {}, "ficbook title");
-    document = createHTMLParser(body);
-    heading = document.querySelector("h1[itemprop='name']");
-    if(heading == null) {
-        heading = document.querySelector("h1.heading");
-    }
-    if(heading == null) {
-        ficbookRejectPage(body, "ficbook title");
-    }
-    details = ficbookDetails(document);
-    chapters = ficbookChapters(document, uid);
-    workUrl = ficbookBaseUrl() + "/readfic/" + uid;
-    groups = [];
-    if(chapters.length > 0) {
-        groups.push(buildChapterGroups({
-            "title": "Части",
-            "elements": chapters
-        }));
-    }
-    return buildConcrete({
-        "uid": uid,
-        "cover": ficbookConcreteCover(document),
-        "title": ficbookCollapse(heading.text),
-        "description": details["description"],
-        "tags": ficbookConcreteTags(document, details["fandoms"], details["tags"]),
-        "status": ficbookStatus(document),
-        "alternativeTitles": [],
-        "authors": ficbookAuthors(document),
-        "year": ficbookFirstYear(document),
-        "url": workUrl,
-        "groups": groups
-    });
 }
 
 function ficbookRejectPage(body, label) {
@@ -591,31 +618,6 @@ function ficbookFirstYear(document) {
         return null;
     }
     return firstTimestamp.substring(0, 4);
-}
-
-function getChapterText(uid, data) {
-    document = ficbookChapterDocument(uid);
-    content = document.querySelector("#content");
-    chapterHtml = ficbookParagraphs(ficbookInnerHtml(content));
-    if(ficbookIsBlank(chapterHtml)) {
-        throw "the chapter has no text (ficbook chapter text)";
-    }
-    if(getPreference("authorNotes") == true) {
-        chapterHtml = ficbookNoteHtml(document.querySelector(".part-comment-top .js-public-beta-comment-before")) + chapterHtml;
-        bottomNote = ficbookNoteHtml(document.querySelector(".part-comment-bottom .js-public-beta-comment-after"));
-        if(bottomNote != "") {
-            chapterHtml = chapterHtml + "<hr>" + bottomNote;
-        }
-    }
-    chapterTitle = "";
-    titleElement = document.querySelector("article#part_content h2");
-    if(titleElement != null) {
-        chapterTitle = ficbookCollapse(titleElement.text);
-    }
-    if(chapterTitle == "") {
-        return buildNovelChapter({"html": chapterHtml});
-    }
-    return buildNovelChapter({"html": chapterHtml, "title": chapterTitle});
 }
 
 function ficbookChapterDocument(uid) {
