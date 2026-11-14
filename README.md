@@ -2,7 +2,7 @@
 
 The official extensions for [Wakaranai](https://github.com/Sayuri128/wakaranai), an Android app for manga, anime, novels and audiobooks. Each extension is a `config.json` plus a script written in [Capyscript](https://github.com/Sayuri128/capyscript). The app downloads them from this repository and runs them on the device, so adding or fixing a source doesn't need an app update.
 
-Most extensions use extension API 2 (preferences, feeds, pagination, typed errors) and need **Wakaranai 1.0.0 or newer**. Older app builds can't run them; update the app from [its releases](https://github.com/Sayuri128/wakaranai/releases/latest).
+Every extension uses extension API 3 (an `Extension` class on a per-type base class, plus preferences, feeds, pagination and typed errors) and needs **Wakaranai 1.1.0 or newer**. Older app builds keep the revisions they already installed but can't install or update these; update the app from [its releases](https://github.com/Sayuri128/wakaranai/releases/latest).
 
 ## Extensions
 
@@ -41,7 +41,7 @@ Most extensions use extension API 2 (preferences, feeds, pagination, typed error
 | SlashLib (NSFW) | Russian | Requires login, shares the MangaLib session; BL manga, manhwa and comics; popular, updates and new feeds; genre, tag, type, format, status and range filters |
 | NHentai (NSFW) | Multi | |
 | E-Hentai (NSFW) | Multi | Latest and popular feeds, category filter, language setting; galleries split into 20-page chapters (each page is one request to the site); no ExHentai login yet |
-| Hitomi (NSFW) | Multi | Needs api 3 (app 1.1.0+). Latest and popular (today/week/month/year) feeds, type filter, language setting; search by words, `namespace:value` tags (`female:`, `artist:`, `series:`, ...) and `-exclusions` |
+| Hitomi (NSFW) | Multi | Latest and popular (today/week/month/year) feeds, type filter, language setting; search by words, `namespace:value` tags (`female:`, `artist:`, `series:`, ...) and `-exclusions` |
 | Pururin (NSFW) | English | Newest, popular, top rated and most viewed feeds; search |
 
 ### Video
@@ -78,7 +78,7 @@ Most extensions use extension API 2 (preferences, feeds, pagination, typed error
 | Royal Road | English | Original web fiction; popular, best rated, trending, latest and new feeds; genre, tag, warning, status and type filters; paid and unpublished chapters hidden; author notes optional |
 | Wattpad (partly paid) | Multi | Hot and new feeds, tag filter, search; mature stories hidden unless enabled; Paid Stories parts report that they need the program, and can be hidden |
 | NovelBin | English | Translated web novels; trending, latest, new, popular, top rated and most viewed feeds; genre and status filters; novelbin.com with novelbin.me as a fallback mirror |
-| Wuxiaworld (partly paid) | English | Needs api 3 (app 1.1.0+). Translated Chinese, Korean and Japanese novels; popular, trending, new and top rated feeds, origin filter, search; chapters from the site's API, only the free ones (karma and VIP chapters hidden) |
+| Wuxiaworld (partly paid) | English | Translated Chinese, Korean and Japanese novels; popular, trending, new and top rated feeds, origin filter, search; chapters from the site's API, only the free ones (karma and VIP chapters hidden) |
 
 ### Audiobooks
 
@@ -113,8 +113,8 @@ tests/               integration tests for each extension
 ```
 
 - `config.json`: `uid`, `name`, `logoUrl`, `type` (`0` manga, `1` video, `2` novel, `3` audiobook), `nsfw`, `language`, `version`, `apiVersion`, `minAppVersion`, `searchAvailable`, and optionally `pricing`, `sourceType`, `protectorConfig` (sites behind challenges or logins), `preferences`, `requestPolicy`, `feeds`, `pagination` and gallery `filters`.
-- `main.capyscript`: implements `getGallery`, `getConcrete`, then `getPages` (manga), `getVideoSources` (video), `getChapterText` (novels) or `getAudioSources` (audiobooks), and optionally `passProtector`. Shared code comes in through relative imports such as `import "../../shared/lib_social_api";`.
-- Extensions that use any API 2 feature declare `"apiVersion": 2` and `"minAppVersion": "1.0.0"`. Novel and audiobook extensions always need both, since older apps can't read those types.
+- `main.capyscript`: declares `class Extension extends MangaSource` (or `AnimeSource`, `NovelSource`, `AudioSource`) and implements, as `override function`, `getGallery`, `getConcrete`, then `getPages` (manga), `getChapterText` (novels) or `getAudioSources` (audiobooks), plus `getVideoSources` (video) and optionally `passProtector` or `getImageHeaders`. Helper functions may stay outside the class. Shared code comes in through relative imports such as `import "../../shared/lib_social_api";`.
+- Every extension declares `"apiVersion": 3` and `"minAppVersion": "1.1.0"`.
 - `shared/madara.capyscript`: a generic engine for WordPress sites on the Madara theme, as `abstract class MadaraSource extends MangaSource`. A Madara site is a `config.json` plus a `main.capyscript` with `class Extension extends MadaraSource` whose constructor calls `super({"baseUrl": ...})`; a step that differs on one site (for example `titleOf`) is replaced with `override function`. Optional settings: `galleryMode` (`search` or `ajax`), `chaptersMode` (`auto`, `page`, `ajax`, `admin-ajax`), `defaultOrder`, `gallerySelector`, `descriptionSelector`, `pageSelector`, `pageExclude` (URL substrings to drop), `chapterGroupTitle`, `userAgent`.
 - `shared/kodik.capyscript`: resolves Kodik player links (`kodikResolveSources(url, referer)`) to HLS/MP4 sources at 1080/720/480/360p. It blanks cookies, `Authorization` and other session headers on its own requests, so a source's `useHeaders` session never reaches Kodik.
 - `shared/playerjs.capyscript`: resolves Playerjs players (Ashdi `vod`/`serial` and similar) to HLS/MP4 with subtitles (`pjSources(url, referer)`); `pjSerialGroups(url, referer)` turns a dub/season/episode playlist into season groups whose episodes resolve every dub as a separate audio track.
@@ -136,7 +136,7 @@ cd tests && dart run bin/health.dart                # smoke-test every extension
 
 Extensions configured through their settings (Komga, Kavita, OPDS, Suwayomi, Jellyfin) need preferences in the health check: pass each one as `--pref <key>=<value>`, for example `dart run bin/health.dart --only komga --pref serverUrl=http://localhost:25600 --pref apiKey=<key>`. The values apply to every extension in the run, so combine them with `--only`.
 
-The validator parses every config with the app's own model classes and every script with a pinned interpreter (`tool/validate/pubspec.yaml`), so it rejects syntax, modules or filter types that app builds can't run. That interpreter predates novels and audiobooks, so those get structural checks instead: the type, `apiVersion`, `minAppVersion`, the models import and the required function. It also checks uids, logos, required functions and the `i = i + 1; continue;` bug. Run it and `build_index.dart --check` before pushing.
+The validator parses every config with the app's own model classes and checks uids, logos, types, feeds, preferences and the modules and builtins each api version allows. Every extension must declare `"apiVersion": 3`, a `minAppVersion` newer than 1.0.0 and `class Extension`. Api 3 scripts are not parsed by the validator's pinned interpreter (`tool/validate/pubspec.yaml`) but by `tests/test/shared/extension_contract_test.dart`, which loads every extension with the current interpreter and checks its base class, `override` and abstract methods. Run both and `build_index.dart --check` before pushing.
 
 ## Your own repository
 

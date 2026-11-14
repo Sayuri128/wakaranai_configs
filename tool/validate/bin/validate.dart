@@ -201,6 +201,13 @@ void _validateExtension(Directory dir, String name, String category,
     }
   }
   _validateApiFeatures(_declaredApiVersion(decoded), features, fail);
+  if (_declaredApiVersion(decoded) != _latestApiVersion) {
+    fail('"apiVersion" must be $_latestApiVersion: every extension in this '
+        'repository uses the Extension class');
+  }
+  if (!_extensionClass.hasMatch(script.readAsStringSync())) {
+    fail('main.capyscript must declare class Extension');
+  }
 }
 
 int _declaredApiVersion(Map<String, dynamic> config) {
