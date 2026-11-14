@@ -473,34 +473,118 @@ function galleryItem(itemEntry) {
     });
 }
 
-function getGallery(page, query, filters) {
-    galleryPage = page;
-    if (galleryPage < 1) {
-        galleryPage = 1;
-    }
-    searchText = "";
-    if (query != null) {
-        searchText = query.trim();
-    }
-    startUrl = catalogUrl();
-    if (searchText != "") {
-        startUrl = searchUrl(searchText);
-    }
-    pageUrl = galleryPageUrl(startUrl, galleryPage);
-    if (pageUrl == null) {
-        return [];
-    }
-    pageDocument = fetchFeed(pageUrl);
-    rememberNextPage(startUrl, galleryPage + 1, feedLink(pageDocument, "next", pageUrl));
-    pageEntries = readEntries(pageDocument, pageUrl);
-    galleryItems = [];
-    for (pe = 0; pe < pageEntries.length; pe = pe + 1) {
-        pageItem = galleryItem(pageEntries[pe]);
-        if (pageItem != null) {
-            galleryItems.push(pageItem);
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters) {
+        galleryPage = page;
+        if (galleryPage < 1) {
+            galleryPage = 1;
         }
+        searchText = "";
+        if (query != null) {
+            searchText = query.trim();
+        }
+        startUrl = catalogUrl();
+        if (searchText != "") {
+            startUrl = searchUrl(searchText);
+        }
+        pageUrl = galleryPageUrl(startUrl, galleryPage);
+        if (pageUrl == null) {
+            return [];
+        }
+        pageDocument = fetchFeed(pageUrl);
+        rememberNextPage(startUrl, galleryPage + 1, feedLink(pageDocument, "next", pageUrl));
+        pageEntries = readEntries(pageDocument, pageUrl);
+        galleryItems = [];
+        for (pe = 0; pe < pageEntries.length; pe = pe + 1) {
+            pageItem = galleryItem(pageEntries[pe]);
+            if (pageItem != null) {
+                galleryItems.push(pageItem);
+            }
+        }
+        return galleryItems;
     }
-    return galleryItems;
+
+    override function getConcrete(uid, data) {
+        if (uid.startsWith("book|")) {
+            return bookConcrete(uid, data);
+        }
+        if (uid.startsWith("feed|") == false) {
+            throwSourceError("notFound", "This is not an OPDS entry");
+        }
+        feedUrl = expandUrl(uid.substring(5));
+        collected = collectFeed(feedUrl);
+        concreteTitle = dataText(data, "title");
+        if (concreteTitle == "") {
+            concreteTitle = collected["title"];
+        }
+        concreteCover = dataText(data, "cover");
+        if (concreteCover == "" && collected["image"] != null) {
+            concreteCover = collected["image"];
+        }
+        concreteDescription = dataText(data, "summary");
+        chapterElements = [];
+        folderCount = 0;
+        collectedEntries = collected["entries"];
+        for (ce = 0; ce < collectedEntries.length; ce = ce + 1) {
+            collectedEntry = collectedEntries[ce];
+            if (isBook(collectedEntry)) {
+                chapterElements.push(buildChapter({
+                    "uid": bookChapterUid(collectedEntry),
+                    "title": chapterTitle(collectedEntry["title"], concreteTitle),
+                    "timestamp": formatTimestamp(collectedEntry["updated"]),
+                    "data": {}
+                }));
+                if (concreteCover == "" && collectedEntry["cover"] != null) {
+                    concreteCover = collectedEntry["cover"];
+                }
+            } else if (collectedEntry["feed"] != null) {
+                folderCount = folderCount + 1;
+            }
+        }
+        concreteGroups = [];
+        if (chapterElements.isNotEmpty) {
+            concreteGroups.push(buildChapterGroups({"title": "Books", "elements": chapterElements}));
+        } else if (folderCount > 0) {
+            concreteDescription = "This entry is a folder of " + parseString(folderCount) + " entries, not a title. To browse it, set the catalog address in the extension settings to " + feedUrl;
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": concreteTitle,
+            "cover": concreteCover,
+            "description": concreteDescription,
+            "tags": [],
+            "status": statusUndefined(),
+            "alternativeTitles": [],
+            "url": feedUrl,
+            "groups": concreteGroups
+        });
+    }
+
+    override function getPages(uid) {
+        uidParts = uid.split("|");
+        if (uidParts.length < 3 || uidParts[0] != "pse") {
+            throwSourceError("unsupported", "The server does not stream the pages of this book (OPDS-PSE), so it can only be downloaded, not read here");
+        }
+        pageCount = 0;
+        try {
+            pageCount = parseInt(uidParts[1]);
+        } catch (countError) {
+            pageCount = 0;
+        }
+        if (pageCount < 1) {
+            throwSourceError("unsupported", "The server did not say how many pages this book has");
+        }
+        streamTemplate = expandUrl(uidParts.sublist(2).join("|"));
+        pageUrls = [];
+        for (pn = 0; pn < pageCount; pn = pn + 1) {
+            pageUrls.push(streamTemplate.replaceAll("{pageNumber}", parseString(pn)).replaceAll("{maxWidth}", "4000"));
+        }
+        return buildPages({"uid": uid, "value": pageUrls});
+    }
+
+    override function getImageHeaders(uid) {
+        return authHeaders();
+    }
 }
 
 function maxFeedPages() {
@@ -586,86 +670,4 @@ function bookConcrete(bookUid, bookData) {
         "alternativeTitles": [],
         "groups": [buildChapterGroups({"title": "Book", "elements": [bookElement]})]
     });
-}
-
-function getConcrete(uid, data) {
-    if (uid.startsWith("book|")) {
-        return bookConcrete(uid, data);
-    }
-    if (uid.startsWith("feed|") == false) {
-        throwSourceError("notFound", "This is not an OPDS entry");
-    }
-    feedUrl = expandUrl(uid.substring(5));
-    collected = collectFeed(feedUrl);
-    concreteTitle = dataText(data, "title");
-    if (concreteTitle == "") {
-        concreteTitle = collected["title"];
-    }
-    concreteCover = dataText(data, "cover");
-    if (concreteCover == "" && collected["image"] != null) {
-        concreteCover = collected["image"];
-    }
-    concreteDescription = dataText(data, "summary");
-    chapterElements = [];
-    folderCount = 0;
-    collectedEntries = collected["entries"];
-    for (ce = 0; ce < collectedEntries.length; ce = ce + 1) {
-        collectedEntry = collectedEntries[ce];
-        if (isBook(collectedEntry)) {
-            chapterElements.push(buildChapter({
-                "uid": bookChapterUid(collectedEntry),
-                "title": chapterTitle(collectedEntry["title"], concreteTitle),
-                "timestamp": formatTimestamp(collectedEntry["updated"]),
-                "data": {}
-            }));
-            if (concreteCover == "" && collectedEntry["cover"] != null) {
-                concreteCover = collectedEntry["cover"];
-            }
-        } else if (collectedEntry["feed"] != null) {
-            folderCount = folderCount + 1;
-        }
-    }
-    concreteGroups = [];
-    if (chapterElements.isNotEmpty) {
-        concreteGroups.push(buildChapterGroups({"title": "Books", "elements": chapterElements}));
-    } else if (folderCount > 0) {
-        concreteDescription = "This entry is a folder of " + parseString(folderCount) + " entries, not a title. To browse it, set the catalog address in the extension settings to " + feedUrl;
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": concreteTitle,
-        "cover": concreteCover,
-        "description": concreteDescription,
-        "tags": [],
-        "status": statusUndefined(),
-        "alternativeTitles": [],
-        "url": feedUrl,
-        "groups": concreteGroups
-    });
-}
-
-function getPages(uid) {
-    uidParts = uid.split("|");
-    if (uidParts.length < 3 || uidParts[0] != "pse") {
-        throwSourceError("unsupported", "The server does not stream the pages of this book (OPDS-PSE), so it can only be downloaded, not read here");
-    }
-    pageCount = 0;
-    try {
-        pageCount = parseInt(uidParts[1]);
-    } catch (countError) {
-        pageCount = 0;
-    }
-    if (pageCount < 1) {
-        throwSourceError("unsupported", "The server did not say how many pages this book has");
-    }
-    streamTemplate = expandUrl(uidParts.sublist(2).join("|"));
-    pageUrls = [];
-    for (pn = 0; pn < pageCount; pn = pn + 1) {
-        pageUrls.push(streamTemplate.replaceAll("{pageNumber}", parseString(pn)).replaceAll("{maxWidth}", "4000"));
-    }
-    return buildPages({"uid": uid, "value": pageUrls});
-}
-
-function getImageHeaders(uid) {
-    return authHeaders();
 }

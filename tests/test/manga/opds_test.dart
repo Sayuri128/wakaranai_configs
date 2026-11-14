@@ -177,8 +177,8 @@ void main() {
   });
 
   group('settings', () {
-    test('declares api 2 with catalog and login settings', () {
-      expect(config.apiVersion, 2);
+    test('declares api 3 with catalog and login settings', () {
+      expect(config.apiVersion, 3);
       expect(config.preferences.map((preference) => preference.key),
           ['catalogUrl', 'username', 'password']);
     });
