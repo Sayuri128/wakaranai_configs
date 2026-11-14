@@ -6,637 +6,640 @@ import "preferences";
 import "storage";
 import "bytes";
 import "hash";
-import "dependencies";
 import "manga_models";
 
-function hitomiSiteUrl() {
-    return "https://hitomi.la";
-}
+class Extension extends MangaSource {
+    searchCache: any;
 
-function hitomiDataUrl() {
-    return "https://ltn.gold-usergeneratedcontent.net";
-}
-
-function hitomiImageDomain() {
-    return "gold-usergeneratedcontent.net";
-}
-
-function hitomiUserAgent() {
-    return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
-}
-
-function hitomiPageSize() {
-    return 25;
-}
-
-function hitomiHeaders(rangeHeader) {
-    headers = {
-        "User-Agent": hitomiUserAgent(),
-        "Referer": hitomiSiteUrl() + "/"
-    };
-    if(rangeHeader != "") {
-        headers["Range"] = rangeHeader;
-        headers["Accept-Encoding"] = "identity";
+    function constructor() {
+        this.searchCache = {"key": "", "ids": []};
     }
-    return headers;
-}
 
-function hitomiFailure(statusCode, label) {
-    if(statusCode == 404) {
-        throwSourceError("notFound", "Hitomi has no such entry (" + label + ")");
+    function siteUrl() {
+        return "https://hitomi.la";
     }
-    if(statusCode == 429) {
-        throwSourceError("rateLimited", "Hitomi asks to slow down (" + label + ")");
-    }
-    if(statusCode == 0 || statusCode == 403 || statusCode >= 500) {
-        throwSourceError("sourceDown", "Hitomi answered HTTP " + parseString(statusCode) + " (" + label + ")");
-    }
-    throw "HTTP " + parseString(statusCode) + " (" + label + ")";
-}
 
-function hitomiGet(url, rangeHeader, label) {
-    response = httpGet({
-        "url": url,
-        "params": {},
-        "paths": {},
-        "headers": hitomiHeaders(rangeHeader),
-        "throughWeb": false
-    });
-    statusCode = response["statusCode"];
-    if(statusCode == 416) {
-        return null;
+    function dataUrl() {
+        return "https://ltn.gold-usergeneratedcontent.net";
     }
-    if(statusCode != 200 && statusCode != 206) {
-        hitomiFailure(statusCode, label);
-    }
-    return response;
-}
 
-function hitomiRange(start, length) {
-    return "bytes=" + parseString(start) + "-" + parseString(start + length - 1);
-}
-
-function hitomiRangeBytes(url, start, length, label) {
-    response = hitomiGet(url, hitomiRange(start, length), label);
-    if(response == null) {
-        return [];
+    function imageDomain() {
+        return "gold-usergeneratedcontent.net";
     }
-    rangeBytes = response["bodyBytes"];
-    if(response["statusCode"] == 200) {
-        end = start + length;
-        if(end > rangeBytes.length) {
-            end = rangeBytes.length;
+
+    function userAgent() {
+        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
+    }
+
+    function pageSize() {
+        return 25;
+    }
+
+    function headers(rangeHeader) {
+        headers = {
+            "User-Agent": this.userAgent(),
+            "Referer": this.siteUrl() + "/"
+        };
+        if(rangeHeader != "") {
+            headers["Range"] = rangeHeader;
+            headers["Accept-Encoding"] = "identity";
         }
-        if(start >= end) {
+        return headers;
+    }
+
+    function failure(statusCode, label) {
+        if(statusCode == 404) {
+            throwSourceError("notFound", "Hitomi has no such entry (" + label + ")");
+        }
+        if(statusCode == 429) {
+            throwSourceError("rateLimited", "Hitomi asks to slow down (" + label + ")");
+        }
+        if(statusCode == 0 || statusCode == 403 || statusCode >= 500) {
+            throwSourceError("sourceDown", "Hitomi answered HTTP " + parseString(statusCode) + " (" + label + ")");
+        }
+        throw "HTTP " + parseString(statusCode) + " (" + label + ")";
+    }
+
+    function fetch(url, rangeHeader, label) {
+        response = httpGet({
+            "url": url,
+            "params": {},
+            "paths": {},
+            "headers": this.headers(rangeHeader),
+            "throughWeb": false
+        });
+        statusCode = response["statusCode"];
+        if(statusCode == 416) {
+            return null;
+        }
+        if(statusCode != 200 && statusCode != 206) {
+            this.failure(statusCode, label);
+        }
+        return response;
+    }
+
+    function range(start, length) {
+        return "bytes=" + parseString(start) + "-" + parseString(start + length - 1);
+    }
+
+    function rangeBytes(url, start, length, label) {
+        response = this.fetch(url, this.range(start, length), label);
+        if(response == null) {
             return [];
         }
-        return rangeBytes.sublist(start, end);
+        rangeBytes = response["bodyBytes"];
+        if(response["statusCode"] == 200) {
+            end = start + length;
+            if(end > rangeBytes.length) {
+                end = rangeBytes.length;
+            }
+            if(start >= end) {
+                return [];
+            }
+            return rangeBytes.sublist(start, end);
+        }
+        return rangeBytes;
     }
-    return rangeBytes;
-}
 
-function hitomiLanguage() {
-    language = getPreference("language");
-    if(language == null || parseString(language) == "") {
-        return "all";
+    function languagePreference() {
+        language = getPreference("language");
+        if(language == null || parseString(language) == "") {
+            return "all";
+        }
+        return parseString(language);
     }
-    return parseString(language);
-}
 
-function hitomiSelectedType(filters) {
-    selectedType = "";
-    if(filters == null) {
+    function selectedType(filters) {
+        selectedType = "";
+        if(filters == null) {
+            return selectedType;
+        }
+        for(i = 0; i < filters.length; i = i + 1) {
+            filterInfo = filters[i]["filter"];
+            selected = filters[i]["selected"];
+            if(filterInfo != null && filterInfo["param"] == "type" && selected != null && selected != "all") {
+                selectedType = parseString(selected);
+            }
+        }
         return selectedType;
     }
-    for(i = 0; i < filters.length; i = i + 1) {
-        filterInfo = filters[i]["filter"];
-        selected = filters[i]["selected"];
-        if(filterInfo != null && filterInfo["param"] == "type" && selected != null && selected != "all") {
-            selectedType = parseString(selected);
+
+    function nozomiPath(feed, galleryType, language) {
+        period = "";
+        if(feed == "today" || feed == "week" || feed == "month" || feed == "year") {
+            period = feed;
         }
-    }
-    return selectedType;
-}
-
-function hitomiNozomiPath(feed, galleryType, language) {
-    period = "";
-    if(feed == "today" || feed == "week" || feed == "month" || feed == "year") {
-        period = feed;
-    }
-    if(galleryType == "") {
-        if(period == "") {
-            return "/n/index-" + language + ".nozomi";
-        }
-        return "/n/popular/" + period + "-" + language + ".nozomi";
-    }
-    if(period == "") {
-        return "/n/type/" + galleryType + "-" + language + ".nozomi";
-    }
-    return "/n/type/popular/" + period + "/" + galleryType + "-" + language + ".nozomi";
-}
-
-function hitomiNozomiPage(path, page) {
-    pageBytes = hitomiPageSize() * 4;
-    ids = hitomiRangeBytes(hitomiDataUrl() + path, (page - 1) * pageBytes, pageBytes, "hitomi list");
-    return bytesToInts(ids, 4, true, true);
-}
-
-function hitomiNozomiAll(path) {
-    response = hitomiGet(hitomiDataUrl() + path, "", "hitomi tag list");
-    if(response == null) {
-        return [];
-    }
-    return bytesToInts(response["bodyBytes"], 4, true, true);
-}
-
-function hitomiInfoFromBody(body) {
-    jsonStart = body.indexOf("{");
-    if(jsonStart < 0) {
-        return null;
-    }
-    return jsonDecode(body.substring(jsonStart));
-}
-
-function hitomiGalleryInfo(id) {
-    response = hitomiGet(hitomiDataUrl() + "/galleries/" + parseString(id) + ".js", "", "hitomi gallery");
-    info = hitomiInfoFromBody(response["body"]);
-    if(info == null) {
-        throw "Hitomi returned an unexpected gallery file";
-    }
-    return info;
-}
-
-function hitomiGalleryInfos(ids) {
-    requests = [];
-    for(i = 0; i < ids.length; i = i + 1) {
-        requests.push({
-            "url": hitomiDataUrl() + "/galleries/" + parseString(ids[i]) + ".js",
-            "headers": hitomiHeaders("")
-        });
-    }
-    responses = httpGetAll(requests, 6);
-    infos = [];
-    failures = 0;
-    for(r = 0; r < responses.length; r = r + 1) {
-        if(responses[r]["statusCode"] == 200) {
-            info = hitomiInfoFromBody(responses[r]["body"]);
-            if(info != null) {
-                infos.push(info);
+        if(galleryType == "") {
+            if(period == "") {
+                return "/n/index-" + language + ".nozomi";
             }
-        } else {
-            failures = failures + 1;
+            return "/n/popular/" + period + "-" + language + ".nozomi";
         }
-    }
-    if(infos.length == 0 && failures > 0) {
-        hitomiFailure(responses[0]["statusCode"], "hitomi galleries");
-    }
-    return infos;
-}
-
-function hitomiHashPath(hash) {
-    return hash.substring(hash.length - 1) + "/" + hash.substring(hash.length - 3, hash.length - 1);
-}
-
-function hitomiThumbnail(info) {
-    files = info["files"];
-    if(files == null || files.length == 0) {
-        return "";
-    }
-    hash = parseString(files[0]["hash"]);
-    return "https://tn." + hitomiImageDomain() + "/webpbigtn/" + hitomiHashPath(hash) + "/" + hash + ".webp";
-}
-
-function hitomiGalleryItem(info) {
-    return buildGallery({
-        "uid": parseString(info["id"]),
-        "title": parseString(info["title"]),
-        "cover": hitomiThumbnail(info),
-        "data": {}
-    });
-}
-
-function hitomiLanguageMatches(info, language) {
-    if(language == "all") {
-        return true;
-    }
-    return info["language"] != null && parseString(info["language"]) == language;
-}
-
-function hitomiItems(ids, language) {
-    infos = hitomiGalleryInfos(ids);
-    items = [];
-    for(i = 0; i < infos.length; i = i + 1) {
-        if(infos[i]["type"] == "anime") {
-            continue;
+        if(period == "") {
+            return "/n/type/" + galleryType + "-" + language + ".nozomi";
         }
-        if(hitomiLanguageMatches(infos[i], language) == false) {
-            continue;
-        }
-        items.push(hitomiGalleryItem(infos[i]));
+        return "/n/type/popular/" + period + "/" + galleryType + "-" + language + ".nozomi";
     }
-    return items;
-}
 
-function getGallery(page, query, filters, feed, pageSize) {
-    language = hitomiLanguage();
-    if(query != null && parseString(query).trim() != "") {
-        allIds = hitomiSearchIds(parseString(query).trim(), language);
-        start = (page - 1) * hitomiPageSize();
-        if(start >= allIds.length) {
+    function nozomiPage(path, page) {
+        pageBytes = this.pageSize() * 4;
+        ids = this.rangeBytes(this.dataUrl() + path, (page - 1) * pageBytes, pageBytes, "hitomi list");
+        return bytesToInts(ids, 4, true, true);
+    }
+
+    function nozomiAll(path) {
+        response = this.fetch(this.dataUrl() + path, "", "hitomi tag list");
+        if(response == null) {
             return [];
         }
-        end = start + hitomiPageSize();
-        if(end > allIds.length) {
-            end = allIds.length;
-        }
-        return hitomiItems(allIds.sublist(start, end), language);
+        return bytesToInts(response["bodyBytes"], 4, true, true);
     }
-    path = hitomiNozomiPath(parseString(feed), hitomiSelectedType(filters), language);
-    return hitomiItems(hitomiNozomiPage(path, page), "all");
-}
 
-function onInit() {
-    provide("searchCache", {"key": "", "ids": []});
-}
-
-function hitomiIndexVersion() {
-    cached = storageGet("galleriesIndexVersion");
-    if(cached != null) {
-        return parseString(cached);
-    }
-    response = hitomiGet(hitomiDataUrl() + "/galleriesindex/version", "", "hitomi index version");
-    version = response["body"].trim();
-    storageSet("galleriesIndexVersion", version, 600);
-    return version;
-}
-
-function hitomiReadUint64(nodeBytes, position) {
-    halves = bytesToInts(nodeBytes.sublist(position, position + 8), 4);
-    return halves[0] * 4294967296 + halves[1];
-}
-
-function hitomiReadInt32(nodeBytes, position) {
-    return bytesToInts(nodeBytes.sublist(position, position + 4), 4, true, true)[0];
-}
-
-function hitomiDecodeNode(nodeBytes) {
-    position = 0;
-    keyCount = hitomiReadInt32(nodeBytes, position);
-    position = position + 4;
-    keys = [];
-    for(k = 0; k < keyCount; k = k + 1) {
-        keySize = hitomiReadInt32(nodeBytes, position);
-        position = position + 4;
-        keys.push(nodeBytes.sublist(position, position + keySize));
-        position = position + keySize;
-    }
-    dataCount = hitomiReadInt32(nodeBytes, position);
-    position = position + 4;
-    datas = [];
-    for(d = 0; d < dataCount; d = d + 1) {
-        offset = hitomiReadUint64(nodeBytes, position);
-        length = hitomiReadInt32(nodeBytes, position + 8);
-        datas.push([offset, length]);
-        position = position + 12;
-    }
-    subnodes = [];
-    for(s = 0; s < 17; s = s + 1) {
-        subnodes.push(hitomiReadUint64(nodeBytes, position));
-        position = position + 8;
-    }
-    return {"keys": keys, "datas": datas, "subnodes": subnodes};
-}
-
-function hitomiCompareKeys(left, right) {
-    top = left.length;
-    if(right.length < top) {
-        top = right.length;
-    }
-    for(i = 0; i < top; i = i + 1) {
-        if(left[i] < right[i]) {
-            return -1;
-        }
-        if(left[i] > right[i]) {
-            return 1;
-        }
-    }
-    return 0;
-}
-
-function hitomiIsLeaf(node) {
-    subnodes = node["subnodes"];
-    for(s = 0; s < subnodes.length; s = s + 1) {
-        if(subnodes[s] != 0) {
-            return false;
-        }
-    }
-    return true;
-}
-
-function hitomiFindTermData(key, version) {
-    indexUrl = hitomiDataUrl() + "/galleriesindex/galleries." + version + ".index";
-    address = 0;
-    for(depth = 0; depth < 32; depth = depth + 1) {
-        node = hitomiDecodeNode(hitomiRangeBytes(indexUrl, address, 464, "hitomi search index"));
-        keys = node["keys"];
-        if(keys.length == 0) {
+    function infoFromBody(body) {
+        jsonStart = body.indexOf("{");
+        if(jsonStart < 0) {
             return null;
         }
-        where = keys.length;
-        found = false;
-        for(k = 0; k < keys.length; k = k + 1) {
-            comparison = hitomiCompareKeys(key, keys[k]);
-            if(comparison <= 0) {
-                where = k;
-                found = comparison == 0;
-                k = keys.length;
+        return jsonDecode(body.substring(jsonStart));
+    }
+
+    function galleryInfo(id) {
+        response = this.fetch(this.dataUrl() + "/galleries/" + parseString(id) + ".js", "", "hitomi gallery");
+        info = this.infoFromBody(response["body"]);
+        if(info == null) {
+            throw "Hitomi returned an unexpected gallery file";
+        }
+        return info;
+    }
+
+    function galleryInfos(ids) {
+        requests = [];
+        for(i = 0; i < ids.length; i = i + 1) {
+            requests.push({
+                "url": this.dataUrl() + "/galleries/" + parseString(ids[i]) + ".js",
+                "headers": this.headers("")
+            });
+        }
+        responses = httpGetAll(requests, 6);
+        infos = [];
+        failures = 0;
+        for(r = 0; r < responses.length; r = r + 1) {
+            if(responses[r]["statusCode"] == 200) {
+                info = this.infoFromBody(responses[r]["body"]);
+                if(info != null) {
+                    infos.push(info);
+                }
+            } else {
+                failures = failures + 1;
             }
         }
-        if(found) {
-            return node["datas"][where];
+        if(infos.length == 0 && failures > 0) {
+            this.failure(responses[0]["statusCode"], "hitomi galleries");
         }
-        if(hitomiIsLeaf(node) || node["subnodes"][where] == 0) {
-            return null;
+        return infos;
+    }
+
+    function hashPath(hash) {
+        return hash.substring(hash.length - 1) + "/" + hash.substring(hash.length - 3, hash.length - 1);
+    }
+
+    function thumbnail(info) {
+        files = info["files"];
+        if(files == null || files.length == 0) {
+            return "";
         }
-        address = node["subnodes"][where];
+        hash = parseString(files[0]["hash"]);
+        return "https://tn." + this.imageDomain() + "/webpbigtn/" + this.hashPath(hash) + "/" + hash + ".webp";
     }
-    return null;
-}
 
-function hitomiTermIds(term, version) {
-    key = sha256(term, "bytes").sublist(0, 4);
-    termData = hitomiFindTermData(key, version);
-    if(termData == null) {
-        return [];
+    function galleryItem(info) {
+        return buildGallery({
+            "uid": parseString(info["id"]),
+            "title": parseString(info["title"]),
+            "cover": this.thumbnail(info),
+            "data": {}
+        });
     }
-    dataLength = termData[1];
-    if(dataLength <= 4 || dataLength > 100000000) {
-        return [];
-    }
-    dataUrl = hitomiDataUrl() + "/galleriesindex/galleries." + version + ".data";
-    dataBytes = hitomiRangeBytes(dataUrl, termData[0], dataLength, "hitomi search data");
-    ids = bytesToInts(dataBytes, 4, true, true);
-    if(ids.length == 0) {
-        return [];
-    }
-    return ids.sublist(1);
-}
 
-function hitomiNamespaceIds(term, language) {
-    separatorAt = term.indexOf(":");
-    namespace = term.substring(0, separatorAt);
-    value = term.substring(separatorAt + 1);
-    if(namespace == "language") {
-        return hitomiNozomiAll("/n/index-" + value + ".nozomi");
-    }
-    if(namespace == "female" || namespace == "male") {
-        return hitomiNozomiAll("/n/tag/" + urlEncode(term) + "-" + language + ".nozomi");
-    }
-    return hitomiNozomiAll("/n/" + urlEncode(namespace) + "/" + urlEncode(value) + "-" + language + ".nozomi");
-}
-
-function hitomiIdsForTerm(term, language, version) {
-    if(term.contains(":")) {
-        return hitomiNamespaceIds(term, language);
-    }
-    return hitomiTermIds(term, version);
-}
-
-function hitomiIdSet(ids) {
-    idSet = {};
-    for(i = 0; i < ids.length; i = i + 1) {
-        idSet[parseString(ids[i])] = true;
-    }
-    return idSet;
-}
-
-function hitomiSearchIds(query, language) {
-    cacheKey = language + "|" + query.toLowerCase();
-    cache = inject("searchCache");
-    if(cache["key"] == cacheKey) {
-        return cache["ids"];
-    }
-    version = hitomiIndexVersion();
-    terms = query.toLowerCase().replaceAll("_", " ").split(" ");
-    positives = [];
-    negatives = [];
-    for(t = 0; t < terms.length; t = t + 1) {
-        term = terms[t].trim();
-        if(term == "" || term == "-") {
-            continue;
+    function languageMatches(info, language) {
+        if(language == "all") {
+            return true;
         }
-        if(term.startsWith("-")) {
-            negatives.push(term.substring(1));
-        } else {
-            positives.push(term);
-        }
+        return info["language"] != null && parseString(info["language"]) == language;
     }
-    if(positives.length == 0) {
-        return [];
-    }
-    results = hitomiIdsForTerm(positives[0], language, version);
-    for(p = 1; p < positives.length; p = p + 1) {
-        allowed = hitomiIdSet(hitomiIdsForTerm(positives[p], language, version));
-        results = results.filter(function(id) { return allowed.containsKey(parseString(id)); });
-    }
-    for(n = 0; n < negatives.length; n = n + 1) {
-        excluded = hitomiIdSet(hitomiIdsForTerm(negatives[n], language, version));
-        results = results.filter(function(id) { return excluded.containsKey(parseString(id)) == false; });
-    }
-    results.sort();
-    results = results.reversed();
-    cache["key"] = cacheKey;
-    cache["ids"] = results;
-    return results;
-}
 
-function hitomiNames(entries, field) {
-    names = [];
-    if(entries == null) {
+    function items(ids, language) {
+        infos = this.galleryInfos(ids);
+        items = [];
+        for(i = 0; i < infos.length; i = i + 1) {
+            if(infos[i]["type"] == "anime") {
+                continue;
+            }
+            if(this.languageMatches(infos[i], language) == false) {
+                continue;
+            }
+            items.push(this.galleryItem(infos[i]));
+        }
+        return items;
+    }
+
+    function getGallery(page, query, filters, feed, pageSize) {
+        language = this.languagePreference();
+        if(query != null && parseString(query).trim() != "") {
+            allIds = this.searchIds(parseString(query).trim(), language);
+            start = (page - 1) * this.pageSize();
+            if(start >= allIds.length) {
+                return [];
+            }
+            end = start + this.pageSize();
+            if(end > allIds.length) {
+                end = allIds.length;
+            }
+            return this.items(allIds.sublist(start, end), language);
+        }
+        path = this.nozomiPath(parseString(feed), this.selectedType(filters), language);
+        return this.items(this.nozomiPage(path, page), "all");
+    }
+
+    function indexVersion() {
+        cached = storageGet("galleriesIndexVersion");
+        if(cached != null) {
+            return parseString(cached);
+        }
+        response = this.fetch(this.dataUrl() + "/galleriesindex/version", "", "hitomi index version");
+        version = response["body"].trim();
+        storageSet("galleriesIndexVersion", version, 600);
+        return version;
+    }
+
+    function readUint64(nodeBytes, position) {
+        halves = bytesToInts(nodeBytes.sublist(position, position + 8), 4);
+        return halves[0] * 4294967296 + halves[1];
+    }
+
+    function readInt32(nodeBytes, position) {
+        return bytesToInts(nodeBytes.sublist(position, position + 4), 4, true, true)[0];
+    }
+
+    function decodeNode(nodeBytes) {
+        position = 0;
+        keyCount = this.readInt32(nodeBytes, position);
+        position = position + 4;
+        keys = [];
+        for(k = 0; k < keyCount; k = k + 1) {
+            keySize = this.readInt32(nodeBytes, position);
+            position = position + 4;
+            keys.push(nodeBytes.sublist(position, position + keySize));
+            position = position + keySize;
+        }
+        dataCount = this.readInt32(nodeBytes, position);
+        position = position + 4;
+        datas = [];
+        for(d = 0; d < dataCount; d = d + 1) {
+            offset = this.readUint64(nodeBytes, position);
+            length = this.readInt32(nodeBytes, position + 8);
+            datas.push([offset, length]);
+            position = position + 12;
+        }
+        subnodes = [];
+        for(s = 0; s < 17; s = s + 1) {
+            subnodes.push(this.readUint64(nodeBytes, position));
+            position = position + 8;
+        }
+        return {"keys": keys, "datas": datas, "subnodes": subnodes};
+    }
+
+    function compareKeys(left, right) {
+        top = left.length;
+        if(right.length < top) {
+            top = right.length;
+        }
+        for(i = 0; i < top; i = i + 1) {
+            if(left[i] < right[i]) {
+                return -1;
+            }
+            if(left[i] > right[i]) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+    function isLeaf(node) {
+        subnodes = node["subnodes"];
+        for(s = 0; s < subnodes.length; s = s + 1) {
+            if(subnodes[s] != 0) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    function findTermData(key, version) {
+        indexUrl = this.dataUrl() + "/galleriesindex/galleries." + version + ".index";
+        address = 0;
+        for(depth = 0; depth < 32; depth = depth + 1) {
+            node = this.decodeNode(this.rangeBytes(indexUrl, address, 464, "hitomi search index"));
+            keys = node["keys"];
+            if(keys.length == 0) {
+                return null;
+            }
+            where = keys.length;
+            found = false;
+            for(k = 0; k < keys.length; k = k + 1) {
+                comparison = this.compareKeys(key, keys[k]);
+                if(comparison <= 0) {
+                    where = k;
+                    found = comparison == 0;
+                    k = keys.length;
+                }
+            }
+            if(found) {
+                return node["datas"][where];
+            }
+            if(this.isLeaf(node) || node["subnodes"][where] == 0) {
+                return null;
+            }
+            address = node["subnodes"][where];
+        }
+        return null;
+    }
+
+    function termIds(term, version) {
+        key = sha256(term, "bytes").sublist(0, 4);
+        termData = this.findTermData(key, version);
+        if(termData == null) {
+            return [];
+        }
+        dataLength = termData[1];
+        if(dataLength <= 4 || dataLength > 100000000) {
+            return [];
+        }
+        dataUrl = this.dataUrl() + "/galleriesindex/galleries." + version + ".data";
+        dataBytes = this.rangeBytes(dataUrl, termData[0], dataLength, "hitomi search data");
+        ids = bytesToInts(dataBytes, 4, true, true);
+        if(ids.length == 0) {
+            return [];
+        }
+        return ids.sublist(1);
+    }
+
+    function namespaceIds(term, language) {
+        separatorAt = term.indexOf(":");
+        namespace = term.substring(0, separatorAt);
+        value = term.substring(separatorAt + 1);
+        if(namespace == "language") {
+            return this.nozomiAll("/n/index-" + value + ".nozomi");
+        }
+        if(namespace == "female" || namespace == "male") {
+            return this.nozomiAll("/n/tag/" + urlEncode(term) + "-" + language + ".nozomi");
+        }
+        return this.nozomiAll("/n/" + urlEncode(namespace) + "/" + urlEncode(value) + "-" + language + ".nozomi");
+    }
+
+    function idsForTerm(term, language, version) {
+        if(term.contains(":")) {
+            return this.namespaceIds(term, language);
+        }
+        return this.termIds(term, version);
+    }
+
+    function idSet(ids) {
+        idSet = {};
+        for(i = 0; i < ids.length; i = i + 1) {
+            idSet[parseString(ids[i])] = true;
+        }
+        return idSet;
+    }
+
+    function searchIds(query, language) {
+        cacheKey = language + "|" + query.toLowerCase();
+        cache = this.searchCache;
+        if(cache["key"] == cacheKey) {
+            return cache["ids"];
+        }
+        version = this.indexVersion();
+        terms = query.toLowerCase().replaceAll("_", " ").split(" ");
+        positives = [];
+        negatives = [];
+        for(t = 0; t < terms.length; t = t + 1) {
+            term = terms[t].trim();
+            if(term == "" || term == "-") {
+                continue;
+            }
+            if(term.startsWith("-")) {
+                negatives.push(term.substring(1));
+            } else {
+                positives.push(term);
+            }
+        }
+        if(positives.length == 0) {
+            return [];
+        }
+        results = this.idsForTerm(positives[0], language, version);
+        for(p = 1; p < positives.length; p = p + 1) {
+            allowed = this.idSet(this.idsForTerm(positives[p], language, version));
+            results = results.filter(function(id) { return allowed.containsKey(parseString(id)); });
+        }
+        for(n = 0; n < negatives.length; n = n + 1) {
+            excluded = this.idSet(this.idsForTerm(negatives[n], language, version));
+            results = results.filter(function(id) { return excluded.containsKey(parseString(id)) == false; });
+        }
+        results.sort();
+        results = results.reversed();
+        cache["key"] = cacheKey;
+        cache["ids"] = results;
+        return results;
+    }
+
+    function names(entries, field) {
+        names = [];
+        if(entries == null) {
+            return names;
+        }
+        for(i = 0; i < entries.length; i = i + 1) {
+            name = entries[i][field];
+            if(name != null && names.contains(parseString(name)) == false) {
+                names.push(parseString(name));
+            }
+        }
         return names;
     }
-    for(i = 0; i < entries.length; i = i + 1) {
-        name = entries[i][field];
-        if(name != null && names.contains(parseString(name)) == false) {
-            names.push(parseString(name));
+
+    function typeLabel(galleryType) {
+        labels = {
+            "doujinshi": "Doujinshi",
+            "manga": "Manga",
+            "artistcg": "Artist CG",
+            "gamecg": "Game CG",
+            "imageset": "Image Set",
+            "anime": "Anime"
+        };
+        if(labels.containsKey(galleryType)) {
+            return labels[galleryType];
         }
+        return galleryType;
     }
-    return names;
-}
 
-function hitomiTypeLabel(galleryType) {
-    labels = {
-        "doujinshi": "Doujinshi",
-        "manga": "Manga",
-        "artistcg": "Artist CG",
-        "gamecg": "Game CG",
-        "imageset": "Image Set",
-        "anime": "Anime"
-    };
-    if(labels.containsKey(galleryType)) {
-        return labels[galleryType];
-    }
-    return galleryType;
-}
-
-function hitomiTags(info) {
-    tags = [hitomiTypeLabel(parseString(info["type"]))];
-    if(info["language"] != null) {
-        tags.push(parseString(info["language"]));
-    }
-    rawTags = info["tags"];
-    if(rawTags == null) {
+    function tags(info) {
+        tags = [this.typeLabel(parseString(info["type"]))];
+        if(info["language"] != null) {
+            tags.push(parseString(info["language"]));
+        }
+        rawTags = info["tags"];
+        if(rawTags == null) {
+            return tags;
+        }
+        for(i = 0; i < rawTags.length; i = i + 1) {
+            tagName = parseString(rawTags[i]["tag"]);
+            if(parseString(rawTags[i]["female"]) == "1") {
+                tagName = "female:" + tagName;
+            }
+            if(parseString(rawTags[i]["male"]) == "1") {
+                tagName = "male:" + tagName;
+            }
+            tags.push(tagName);
+        }
         return tags;
     }
-    for(i = 0; i < rawTags.length; i = i + 1) {
-        tagName = parseString(rawTags[i]["tag"]);
-        if(parseString(rawTags[i]["female"]) == "1") {
-            tagName = "female:" + tagName;
+
+    function descriptionLine(label, names) {
+        if(names.length == 0) {
+            return "";
         }
-        if(parseString(rawTags[i]["male"]) == "1") {
-            tagName = "male:" + tagName;
+        return label + ": " + names.join(", ");
+    }
+
+    function getConcrete(uid, data) {
+        info = this.galleryInfo(uid);
+        files = info["files"];
+        pageCount = 0;
+        if(files != null) {
+            pageCount = files.length;
         }
-        tags.push(tagName);
-    }
-    return tags;
-}
-
-function hitomiDescriptionLine(label, names) {
-    if(names.length == 0) {
-        return "";
-    }
-    return label + ": " + names.join(", ");
-}
-
-function getConcrete(uid, data) {
-    info = hitomiGalleryInfo(uid);
-    files = info["files"];
-    pageCount = 0;
-    if(files != null) {
-        pageCount = files.length;
-    }
-    candidateLines = [
-        hitomiDescriptionLine("Series", hitomiNames(info["parodys"], "parody")),
-        hitomiDescriptionLine("Characters", hitomiNames(info["characters"], "character")),
-        hitomiDescriptionLine("Groups", hitomiNames(info["groups"], "group"))
-    ];
-    lines = candidateLines.filter(function(line) { return line != ""; });
-    alternativeTitles = [];
-    if(info["japanese_title"] != null && parseString(info["japanese_title"]) != "") {
-        alternativeTitles.push(parseString(info["japanese_title"]));
-    }
-    groups = [];
-    if(pageCount > 0) {
-        groups.push(buildChapterGroups({
-            "title": parseString(pageCount) + " pages",
-            "elements": [buildChapter({
-                "uid": uid,
-                "title": "Gallery",
-                "timestamp": null,
-                "data": {},
-                "number": 1
-            })]
-        }));
-    }
-    galleryUrl = hitomiSiteUrl() + "/galleries/" + uid + ".html";
-    if(info["galleryurl"] != null) {
-        galleryUrl = hitomiSiteUrl() + parseString(info["galleryurl"]);
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": parseString(info["title"]),
-        "cover": hitomiThumbnail(info),
-        "description": lines.join(". "),
-        "tags": hitomiTags(info),
-        "status": statusReleased(),
-        "alternativeTitles": alternativeTitles,
-        "authors": hitomiNames(info["artists"], "artist"),
-        "url": galleryUrl,
-        "groups": groups
-    });
-}
-
-function hitomiRouting() {
-    cached = storageGet("routing");
-    if(cached != null) {
-        return cached;
-    }
-    response = hitomiGet(hitomiDataUrl() + "/gg.js", "", "hitomi image routing");
-    script = response["body"];
-    assignments = script.split("o = ");
-    pathParts = script.split("b: '");
-    if(assignments.length < 3 || pathParts.length < 2) {
-        throw "Hitomi changed its image routing script";
-    }
-    defaultServer = assignments[1].split(";")[0].trim();
-    matchedServer = assignments[2].split(";")[0].trim();
-    if(hitomiIsDigits(defaultServer) == false || hitomiIsDigits(matchedServer) == false) {
-        throw "Hitomi changed its image routing script";
-    }
-    caseParts = script.split("case ");
-    cases = [];
-    for(c = 1; c < caseParts.length; c = c + 1) {
-        caseValue = caseParts[c].split(":")[0].trim();
-        if(hitomiIsDigits(caseValue)) {
-            cases.push(caseValue);
+        candidateLines = [
+            this.descriptionLine("Series", this.names(info["parodys"], "parody")),
+            this.descriptionLine("Characters", this.names(info["characters"], "character")),
+            this.descriptionLine("Groups", this.names(info["groups"], "group"))
+        ];
+        lines = candidateLines.filter(function(line) { return line != ""; });
+        alternativeTitles = [];
+        if(info["japanese_title"] != null && parseString(info["japanese_title"]) != "") {
+            alternativeTitles.push(parseString(info["japanese_title"]));
         }
+        groups = [];
+        if(pageCount > 0) {
+            groups.push(buildChapterGroups({
+                "title": parseString(pageCount) + " pages",
+                "elements": [buildChapter({
+                    "uid": uid,
+                    "title": "Gallery",
+                    "timestamp": null,
+                    "data": {},
+                    "number": 1
+                })]
+            }));
+        }
+        galleryUrl = this.siteUrl() + "/galleries/" + uid + ".html";
+        if(info["galleryurl"] != null) {
+            galleryUrl = this.siteUrl() + parseString(info["galleryurl"]);
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": parseString(info["title"]),
+            "cover": this.thumbnail(info),
+            "description": lines.join(". "),
+            "tags": this.tags(info),
+            "status": statusReleased(),
+            "alternativeTitles": alternativeTitles,
+            "authors": this.names(info["artists"], "artist"),
+            "url": galleryUrl,
+            "groups": groups
+        });
     }
-    routing = {
-        "default": parseInt(defaultServer),
-        "matched": parseInt(matchedServer),
-        "cases": cases,
-        "path": pathParts[1].split("'")[0]
-    };
-    storageSet("routing", routing, 300);
-    return routing;
-}
 
-function hitomiIsDigits(text) {
-    if(text == "") {
-        return false;
+    function routing() {
+        cached = storageGet("routing");
+        if(cached != null) {
+            return cached;
+        }
+        response = this.fetch(this.dataUrl() + "/gg.js", "", "hitomi image routing");
+        script = response["body"];
+        assignments = script.split("o = ");
+        pathParts = script.split("b: '");
+        if(assignments.length < 3 || pathParts.length < 2) {
+            throw "Hitomi changed its image routing script";
+        }
+        defaultServer = assignments[1].split(";")[0].trim();
+        matchedServer = assignments[2].split(";")[0].trim();
+        if(this.isDigits(defaultServer) == false || this.isDigits(matchedServer) == false) {
+            throw "Hitomi changed its image routing script";
+        }
+        caseParts = script.split("case ");
+        cases = [];
+        for(c = 1; c < caseParts.length; c = c + 1) {
+            caseValue = caseParts[c].split(":")[0].trim();
+            if(this.isDigits(caseValue)) {
+                cases.push(caseValue);
+            }
+        }
+        routing = {
+            "default": parseInt(defaultServer),
+            "matched": parseInt(matchedServer),
+            "cases": cases,
+            "path": pathParts[1].split("'")[0]
+        };
+        storageSet("routing", routing, 300);
+        return routing;
     }
-    digits = "0123456789";
-    for(i = 0; i < text.length; i = i + 1) {
-        if(digits.contains(text.substring(i, i + 1)) == false) {
+
+    function isDigits(text) {
+        if(text == "") {
             return false;
         }
+        digits = "0123456789";
+        for(i = 0; i < text.length; i = i + 1) {
+            if(digits.contains(text.substring(i, i + 1)) == false) {
+                return false;
+            }
+        }
+        return true;
     }
-    return true;
-}
 
-function hitomiHashNumber(hash) {
-    digits = "0" + hash.substring(hash.length - 1) + hash.substring(hash.length - 3, hash.length - 1);
-    numberBytes = hexToBytes(digits);
-    return numberBytes[0] * 256 + numberBytes[1];
-}
-
-function hitomiImageUrl(file, routing) {
-    hash = parseString(file["hash"]);
-    hashNumber = hitomiHashNumber(hash);
-    server = routing["default"];
-    if(routing["cases"].contains(parseString(hashNumber))) {
-        server = routing["matched"];
+    function hashNumber(hash) {
+        digits = "0" + hash.substring(hash.length - 1) + hash.substring(hash.length - 3, hash.length - 1);
+        numberBytes = hexToBytes(digits);
+        return numberBytes[0] * 256 + numberBytes[1];
     }
-    return "https://w" + parseString(server + 1) + "." + hitomiImageDomain() + "/" + routing["path"] + parseString(hashNumber) + "/" + hash + ".webp";
-}
 
-function getPages(uid, data) {
-    info = hitomiGalleryInfo(uid);
-    files = info["files"];
-    if(files == null || files.length == 0) {
-        throwSourceError("notFound", "Hitomi lists no pages for this gallery");
+    function imageUrl(file, routing) {
+        hash = parseString(file["hash"]);
+        hashNumber = this.hashNumber(hash);
+        server = routing["default"];
+        if(routing["cases"].contains(parseString(hashNumber))) {
+            server = routing["matched"];
+        }
+        return "https://w" + parseString(server + 1) + "." + this.imageDomain() + "/" + routing["path"] + parseString(hashNumber) + "/" + hash + ".webp";
     }
-    routing = hitomiRouting();
-    pageLinks = files.map(function(file) { return hitomiImageUrl(file, routing); });
-    return buildPages({
-        "uid": uid,
-        "value": pageLinks
-    });
-}
 
-function getImageHeaders(uid, data) {
-    return {
-        "User-Agent": hitomiUserAgent(),
-        "Referer": hitomiSiteUrl() + "/"
-    };
+    function getPages(uid, data) {
+        info = this.galleryInfo(uid);
+        files = info["files"];
+        if(files == null || files.length == 0) {
+            throwSourceError("notFound", "Hitomi lists no pages for this gallery");
+        }
+        routing = this.routing();
+        pageLinks = files.map(function(file) { return this.imageUrl(file, routing); });
+        return buildPages({
+            "uid": uid,
+            "value": pageLinks
+        });
+    }
+
+    function getImageHeaders(uid, data) {
+        return {
+            "User-Agent": this.userAgent(),
+            "Referer": this.siteUrl() + "/"
+        };
+    }
 }
