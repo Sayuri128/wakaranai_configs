@@ -62,76 +62,170 @@ function weebSeriesUid(href) {
     return href.substring(markerAt + marker.length).split("/")[0].split("?")[0];
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    searchParams = {
-        "limit": parseString(weebPageSize()),
-        "offset": parseString((page - 1) * weebPageSize()),
-        "sort": "Popularity",
-        "order": "Descending",
-        "official": "Any",
-        "anime": "Any",
-        "adult": "False",
-        "display_mode": "Full Display"
-    };
-    if(feed != null && feed != "") {
-        searchParams["sort"] = feed;
-    }
-    if(query != null && parseString(query).trim() != "") {
-        searchParams["text"] = parseString(query).trim();
-        searchParams["sort"] = "Best Match";
-    }
-    repeatedParts = [];
-    if(filters != null) {
-        for(i = 0; i < filters.length; i = i + 1) {
-            filterInfo = filters[i]["filter"];
-            chosen = filters[i]["selected"];
-            if(filterInfo == null || chosen == null) {
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        searchParams = {
+            "limit": parseString(weebPageSize()),
+            "offset": parseString((page - 1) * weebPageSize()),
+            "sort": "Popularity",
+            "order": "Descending",
+            "official": "Any",
+            "anime": "Any",
+            "adult": "False",
+            "display_mode": "Full Display"
+        };
+        if(feed != null && feed != "") {
+            searchParams["sort"] = feed;
+        }
+        if(query != null && parseString(query).trim() != "") {
+            searchParams["text"] = parseString(query).trim();
+            searchParams["sort"] = "Best Match";
+        }
+        repeatedParts = [];
+        if(filters != null) {
+            for(i = 0; i < filters.length; i = i + 1) {
+                filterInfo = filters[i]["filter"];
+                chosen = filters[i]["selected"];
+                if(filterInfo == null || chosen == null) {
+                    continue;
+                }
+                if(filterInfo["type"] == "ONE_OF_MULTIPLE") {
+                    if(chosen != "") {
+                        searchParams[filterInfo["param"]] = parseString(chosen);
+                    }
+                    continue;
+                }
+                chosenValues = [];
+                for(g = 0; g < chosen.length; g = g + 1) {
+                    for(v = 0; v < chosen[g].length; v = v + 1) {
+                        chosenValues.push(parseString(chosen[g][v]));
+                    }
+                }
+                for(c = 0; c < chosenValues.length; c = c + 1) {
+                    repeatedParts.push(filterInfo["param"] + "=" + urlEncode(chosenValues[c]));
+                }
+            }
+        }
+        searchPath = "/search/data";
+        if(repeatedParts.length > 0) {
+            searchPath = searchPath + "?" + repeatedParts.join("&");
+        }
+        body = weebRequest(searchPath, searchParams, "weebcentral search");
+        document = createHTMLParser(body);
+        articles = document.querySelectorAll("article.bg-base-300");
+        items = [];
+        seen = [];
+        for(a = 0; a < articles.length; a = a + 1) {
+            titleLink = articles[a].querySelector("a.link");
+            if(titleLink == null) {
                 continue;
             }
-            if(filterInfo["type"] == "ONE_OF_MULTIPLE") {
-                if(chosen != "") {
-                    searchParams[filterInfo["param"]] = parseString(chosen);
-                }
+            uid = weebSeriesUid(weebAttribute(titleLink, "href"));
+            if(uid == "" || seen.contains(uid)) {
                 continue;
             }
-            chosenValues = [];
-            for(g = 0; g < chosen.length; g = g + 1) {
-                for(v = 0; v < chosen[g].length; v = v + 1) {
-                    chosenValues.push(parseString(chosen[g][v]));
-                }
-            }
-            for(c = 0; c < chosenValues.length; c = c + 1) {
-                repeatedParts.push(filterInfo["param"] + "=" + urlEncode(chosenValues[c]));
-            }
+            seen.push(uid);
+            items.push(buildGallery({
+                "uid": uid,
+                "title": titleLink.text.trim(),
+                "cover": "https://temp.compsci88.com/cover/normal/" + uid + ".webp",
+                "data": {}
+            }));
         }
+        return items;
     }
-    searchPath = "/search/data";
-    if(repeatedParts.length > 0) {
-        searchPath = searchPath + "?" + repeatedParts.join("&");
-    }
-    body = weebRequest(searchPath, searchParams, "weebcentral search");
-    document = createHTMLParser(body);
-    articles = document.querySelectorAll("article.bg-base-300");
-    items = [];
-    seen = [];
-    for(a = 0; a < articles.length; a = a + 1) {
-        titleLink = articles[a].querySelector("a.link");
-        if(titleLink == null) {
-            continue;
+
+    override function getConcrete(uid, data) {
+        body = weebRequest("/series/" + uid, {}, "weebcentral series");
+        document = createHTMLParser(body);
+        heading = document.querySelector("h1");
+        if(heading == null) {
+            throw "WeebCentral returned an unexpected page (weebcentral series)";
         }
-        uid = weebSeriesUid(weebAttribute(titleLink, "href"));
-        if(uid == "" || seen.contains(uid)) {
-            continue;
+        description = "";
+        descriptionElement = document.querySelector("p.whitespace-pre-wrap");
+        if(descriptionElement != null) {
+            description = descriptionElement.text.trim();
         }
-        seen.push(uid);
-        items.push(buildGallery({
+        tags = [];
+        typeRow = weebListValue(document, "Type:");
+        if(typeRow != null) {
+            tags = weebTexts(typeRow, "a");
+        }
+        tagRow = weebListValue(document, "Tags(s):");
+        if(tagRow != null) {
+            tagNames = weebTexts(tagRow, "a");
+            for(t = 0; t < tagNames.length; t = t + 1) {
+                tags.push(tagNames[t]);
+            }
+        }
+        authors = [];
+        authorRow = weebListValue(document, "Author(s):");
+        if(authorRow != null) {
+            authors = weebTexts(authorRow, "a");
+        }
+        alternativeTitles = [];
+        alternativeRow = weebListValue(document, "Associated Name(s)");
+        if(alternativeRow != null) {
+            alternativeTitles = weebTexts(alternativeRow, "li");
+        }
+        year = null;
+        releaseRow = weebListValue(document, "Released:");
+        if(releaseRow != null) {
+            releaseSpan = releaseRow.querySelector("span");
+            if(releaseSpan != null) {
+                year = parseInt(releaseSpan.text.trim());
+            }
+        }
+        chapters = weebChapters(uid);
+        groups = [];
+        if(chapters.length > 0) {
+            groups.push(buildChapterGroups({
+                "title": "Chapters",
+                "elements": chapters
+            }));
+        }
+        return buildConcrete({
             "uid": uid,
-            "title": titleLink.text.trim(),
+            "title": heading.text.trim(),
             "cover": "https://temp.compsci88.com/cover/normal/" + uid + ".webp",
-            "data": {}
-        }));
+            "description": description,
+            "tags": tags,
+            "status": weebStatus(weebListValue(document, "Status:")),
+            "alternativeTitles": alternativeTitles,
+            "authors": authors,
+            "year": year,
+            "url": weebBaseUrl() + "/series/" + uid,
+            "groups": groups
+        });
     }
-    return items;
+
+    override function getPages(uid, data) {
+        body = weebRequest("/chapters/" + uid + "/images", {"is_prev": "False", "current_page": "1", "reading_style": "long_strip"}, "weebcentral chapter");
+        document = createHTMLParser(body);
+        images = document.querySelectorAll("section#chapter-images img");
+        pageLinks = [];
+        for(i = 0; i < images.length; i = i + 1) {
+            imageUrl = weebAttribute(images[i], "src");
+            if(imageUrl.startsWith("http")) {
+                pageLinks.push(imageUrl);
+            }
+        }
+        if(pageLinks.isEmpty) {
+            throwSourceError("notFound", "WeebCentral shows no pages for this chapter");
+        }
+        return buildPages({
+            "uid": uid,
+            "value": pageLinks
+        });
+    }
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "User-Agent": weebUserAgent(),
+            "Referer": weebBaseUrl() + "/"
+        };
+    }
 }
 
 function weebListValue(document, label) {
@@ -180,71 +274,6 @@ function weebStatus(statusRow) {
     return statusUndefined();
 }
 
-function getConcrete(uid, data) {
-    body = weebRequest("/series/" + uid, {}, "weebcentral series");
-    document = createHTMLParser(body);
-    heading = document.querySelector("h1");
-    if(heading == null) {
-        throw "WeebCentral returned an unexpected page (weebcentral series)";
-    }
-    description = "";
-    descriptionElement = document.querySelector("p.whitespace-pre-wrap");
-    if(descriptionElement != null) {
-        description = descriptionElement.text.trim();
-    }
-    tags = [];
-    typeRow = weebListValue(document, "Type:");
-    if(typeRow != null) {
-        tags = weebTexts(typeRow, "a");
-    }
-    tagRow = weebListValue(document, "Tags(s):");
-    if(tagRow != null) {
-        tagNames = weebTexts(tagRow, "a");
-        for(t = 0; t < tagNames.length; t = t + 1) {
-            tags.push(tagNames[t]);
-        }
-    }
-    authors = [];
-    authorRow = weebListValue(document, "Author(s):");
-    if(authorRow != null) {
-        authors = weebTexts(authorRow, "a");
-    }
-    alternativeTitles = [];
-    alternativeRow = weebListValue(document, "Associated Name(s)");
-    if(alternativeRow != null) {
-        alternativeTitles = weebTexts(alternativeRow, "li");
-    }
-    year = null;
-    releaseRow = weebListValue(document, "Released:");
-    if(releaseRow != null) {
-        releaseSpan = releaseRow.querySelector("span");
-        if(releaseSpan != null) {
-            year = parseInt(releaseSpan.text.trim());
-        }
-    }
-    chapters = weebChapters(uid);
-    groups = [];
-    if(chapters.length > 0) {
-        groups.push(buildChapterGroups({
-            "title": "Chapters",
-            "elements": chapters
-        }));
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": heading.text.trim(),
-        "cover": "https://temp.compsci88.com/cover/normal/" + uid + ".webp",
-        "description": description,
-        "tags": tags,
-        "status": weebStatus(weebListValue(document, "Status:")),
-        "alternativeTitles": alternativeTitles,
-        "authors": authors,
-        "year": year,
-        "url": weebBaseUrl() + "/series/" + uid,
-        "groups": groups
-    });
-}
-
 function weebBetween(haystack, startMarker, endMarker) {
     startAt = haystack.indexOf(startMarker);
     if(startAt < 0) {
@@ -290,31 +319,4 @@ function weebChapters(uid) {
         }));
     }
     return chapters;
-}
-
-function getPages(uid, data) {
-    body = weebRequest("/chapters/" + uid + "/images", {"is_prev": "False", "current_page": "1", "reading_style": "long_strip"}, "weebcentral chapter");
-    document = createHTMLParser(body);
-    images = document.querySelectorAll("section#chapter-images img");
-    pageLinks = [];
-    for(i = 0; i < images.length; i = i + 1) {
-        imageUrl = weebAttribute(images[i], "src");
-        if(imageUrl.startsWith("http")) {
-            pageLinks.push(imageUrl);
-        }
-    }
-    if(pageLinks.isEmpty) {
-        throwSourceError("notFound", "WeebCentral shows no pages for this chapter");
-    }
-    return buildPages({
-        "uid": uid,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "User-Agent": weebUserAgent(),
-        "Referer": weebBaseUrl() + "/"
-    };
 }
