@@ -70,50 +70,166 @@ function katanaPagePath(basePath, page) {
     return basePath;
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    trimmedQuery = "";
-    if(query != null) {
-        trimmedQuery = parseString(query).trim();
-    }
-    if(trimmedQuery != "") {
-        body = katanaListRequest(katanaPagePath("", page), {"search": trimmedQuery, "search_by": "book_name"}, "mangakatana search");
-        return katanaItems(body, page);
-    }
-    listParams = {
-        "filter": "1",
-        "include_mode": "and",
-        "bookmark_opts": "off",
-        "chapters": "1",
-        "order": "latest"
-    };
-    if(feed != null && feed != "") {
-        listParams["order"] = feed;
-    }
-    if(filters != null) {
-        for(i = 0; i < filters.length; i = i + 1) {
-            filterInfo = filters[i]["filter"];
-            chosen = filters[i]["selected"];
-            if(filterInfo == null || chosen == null) {
-                continue;
-            }
-            if(filterInfo["type"] == "ONE_OF_MULTIPLE") {
-                if(chosen != "") {
-                    listParams[filterInfo["param"]] = parseString(chosen);
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        trimmedQuery = "";
+        if(query != null) {
+            trimmedQuery = parseString(query).trim();
+        }
+        if(trimmedQuery != "") {
+            body = katanaListRequest(katanaPagePath("", page), {"search": trimmedQuery, "search_by": "book_name"}, "mangakatana search");
+            return katanaItems(body, page);
+        }
+        listParams = {
+            "filter": "1",
+            "include_mode": "and",
+            "bookmark_opts": "off",
+            "chapters": "1",
+            "order": "latest"
+        };
+        if(feed != null && feed != "") {
+            listParams["order"] = feed;
+        }
+        if(filters != null) {
+            for(i = 0; i < filters.length; i = i + 1) {
+                filterInfo = filters[i]["filter"];
+                chosen = filters[i]["selected"];
+                if(filterInfo == null || chosen == null) {
+                    continue;
                 }
-                continue;
-            }
-            chosenValues = [];
-            for(g = 0; g < chosen.length; g = g + 1) {
-                for(v = 0; v < chosen[g].length; v = v + 1) {
-                    chosenValues.push(parseString(chosen[g][v]));
+                if(filterInfo["type"] == "ONE_OF_MULTIPLE") {
+                    if(chosen != "") {
+                        listParams[filterInfo["param"]] = parseString(chosen);
+                    }
+                    continue;
                 }
-            }
-            if(chosenValues.length > 0) {
-                listParams[filterInfo["param"]] = chosenValues.join("_");
+                chosenValues = [];
+                for(g = 0; g < chosen.length; g = g + 1) {
+                    for(v = 0; v < chosen[g].length; v = v + 1) {
+                        chosenValues.push(parseString(chosen[g][v]));
+                    }
+                }
+                if(chosenValues.length > 0) {
+                    listParams[filterInfo["param"]] = chosenValues.join("_");
+                }
             }
         }
+        return katanaItems(katanaListRequest(katanaPagePath("/manga", page), listParams, "mangakatana list"), page);
     }
-    return katanaItems(katanaListRequest(katanaPagePath("/manga", page), listParams, "mangakatana list"), page);
+
+    override function getConcrete(uid, data) {
+        body = katanaRequest("/manga/" + uid, {}, "mangakatana title");
+        document = createHTMLParser(body);
+        heading = document.querySelector("h1.heading");
+        if(heading == null) {
+            throw "MangaKatana returned an unexpected page (mangakatana title)";
+        }
+        alternativeTitles = [];
+        alternativeElement = document.querySelector(".alt_name");
+        if(alternativeElement != null) {
+            alternativeParts = alternativeElement.text.split(";");
+            for(a = 0; a < alternativeParts.length; a = a + 1) {
+                if(alternativeParts[a].trim() != "") {
+                    alternativeTitles.push(alternativeParts[a].trim());
+                }
+            }
+        }
+        description = "";
+        summaryElement = document.querySelector(".summary p");
+        if(summaryElement != null) {
+            description = summaryElement.text.trim();
+        }
+        chapterRows = document.querySelectorAll(".chapters tr");
+        chapters = [];
+        seen = [];
+        for(c = 0; c < chapterRows.length; c = c + 1) {
+            chapterLink = chapterRows[c].querySelector(".chapter a");
+            if(chapterLink == null) {
+                continue;
+            }
+            chapterUid = katanaMangaUid(katanaAttribute(chapterLink, "href"));
+            if(chapterUid == "" || seen.contains(chapterUid)) {
+                continue;
+            }
+            seen.push(chapterUid);
+            chapterTime = null;
+            timeElement = chapterRows[c].querySelector(".update_time");
+            if(timeElement != null) {
+                chapterTime = katanaDate(timeElement.text);
+            }
+            chapterNumber = null;
+            chapterParts = chapterUid.split("/c");
+            if(chapterParts.length >= 2) {
+                chapterNumber = chapterParts[chapterParts.length - 1];
+            }
+            chapters.push(buildChapter({
+                "uid": chapterUid,
+                "title": chapterLink.text.trim(),
+                "timestamp": chapterTime,
+                "data": {},
+                "number": chapterNumber
+            }));
+        }
+        groups = [];
+        if(chapters.length > 0) {
+            groups.push(buildChapterGroups({
+                "title": "Chapters",
+                "elements": chapters
+            }));
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": heading.text.trim(),
+            "cover": katanaCover(document.querySelector("#single_book .cover img")),
+            "description": description,
+            "tags": katanaTexts(document, ".info .genres a"),
+            "status": katanaStatus(document.querySelector(".info .value.status")),
+            "alternativeTitles": alternativeTitles,
+            "authors": katanaTexts(document, ".info .authors a"),
+            "url": katanaBaseUrl() + "/manga/" + uid,
+            "groups": groups
+        });
+    }
+
+    override function getPages(uid, data) {
+        body = katanaRequest("/manga/" + uid, {}, "mangakatana chapter");
+        document = createHTMLParser(body);
+        expected = 0;
+        firstPage = document.querySelector("#page1");
+        if(firstPage != null) {
+            expected = parseInt(katanaAttribute(firstPage, "data-pages"));
+        }
+        arrays = katanaImageArrays(body);
+        best = [];
+        for(a = 0; a < arrays.length; a = a + 1) {
+            if(arrays[a].length == expected) {
+                best = arrays[a];
+            }
+            if(expected == 0 && arrays[a].length > best.length) {
+                best = arrays[a];
+            }
+        }
+        if(best.isEmpty) {
+            for(a = 0; a < arrays.length; a = a + 1) {
+                if(arrays[a].length > best.length) {
+                    best = arrays[a];
+                }
+            }
+        }
+        if(best.isEmpty) {
+            throwSourceError("notFound", "MangaKatana shows no pages for this chapter");
+        }
+        return buildPages({
+            "uid": uid,
+            "value": best
+        });
+    }
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "Referer": katanaBaseUrl() + "/"
+        };
+    }
 }
 
 function katanaItems(body, page) {
@@ -223,80 +339,6 @@ function katanaDate(dateText) {
     return parts[2] + "-" + months[parts[0]] + "-" + parts[1];
 }
 
-function getConcrete(uid, data) {
-    body = katanaRequest("/manga/" + uid, {}, "mangakatana title");
-    document = createHTMLParser(body);
-    heading = document.querySelector("h1.heading");
-    if(heading == null) {
-        throw "MangaKatana returned an unexpected page (mangakatana title)";
-    }
-    alternativeTitles = [];
-    alternativeElement = document.querySelector(".alt_name");
-    if(alternativeElement != null) {
-        alternativeParts = alternativeElement.text.split(";");
-        for(a = 0; a < alternativeParts.length; a = a + 1) {
-            if(alternativeParts[a].trim() != "") {
-                alternativeTitles.push(alternativeParts[a].trim());
-            }
-        }
-    }
-    description = "";
-    summaryElement = document.querySelector(".summary p");
-    if(summaryElement != null) {
-        description = summaryElement.text.trim();
-    }
-    chapterRows = document.querySelectorAll(".chapters tr");
-    chapters = [];
-    seen = [];
-    for(c = 0; c < chapterRows.length; c = c + 1) {
-        chapterLink = chapterRows[c].querySelector(".chapter a");
-        if(chapterLink == null) {
-            continue;
-        }
-        chapterUid = katanaMangaUid(katanaAttribute(chapterLink, "href"));
-        if(chapterUid == "" || seen.contains(chapterUid)) {
-            continue;
-        }
-        seen.push(chapterUid);
-        chapterTime = null;
-        timeElement = chapterRows[c].querySelector(".update_time");
-        if(timeElement != null) {
-            chapterTime = katanaDate(timeElement.text);
-        }
-        chapterNumber = null;
-        chapterParts = chapterUid.split("/c");
-        if(chapterParts.length >= 2) {
-            chapterNumber = chapterParts[chapterParts.length - 1];
-        }
-        chapters.push(buildChapter({
-            "uid": chapterUid,
-            "title": chapterLink.text.trim(),
-            "timestamp": chapterTime,
-            "data": {},
-            "number": chapterNumber
-        }));
-    }
-    groups = [];
-    if(chapters.length > 0) {
-        groups.push(buildChapterGroups({
-            "title": "Chapters",
-            "elements": chapters
-        }));
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": heading.text.trim(),
-        "cover": katanaCover(document.querySelector("#single_book .cover img")),
-        "description": description,
-        "tags": katanaTexts(document, ".info .genres a"),
-        "status": katanaStatus(document.querySelector(".info .value.status")),
-        "alternativeTitles": alternativeTitles,
-        "authors": katanaTexts(document, ".info .authors a"),
-        "url": katanaBaseUrl() + "/manga/" + uid,
-        "groups": groups
-    });
-}
-
 function katanaImageArrays(body) {
     arrays = [];
     pieces = body.split("=['");
@@ -317,44 +359,4 @@ function katanaImageArrays(body) {
         arrays.push(links);
     }
     return arrays;
-}
-
-function getPages(uid, data) {
-    body = katanaRequest("/manga/" + uid, {}, "mangakatana chapter");
-    document = createHTMLParser(body);
-    expected = 0;
-    firstPage = document.querySelector("#page1");
-    if(firstPage != null) {
-        expected = parseInt(katanaAttribute(firstPage, "data-pages"));
-    }
-    arrays = katanaImageArrays(body);
-    best = [];
-    for(a = 0; a < arrays.length; a = a + 1) {
-        if(arrays[a].length == expected) {
-            best = arrays[a];
-        }
-        if(expected == 0 && arrays[a].length > best.length) {
-            best = arrays[a];
-        }
-    }
-    if(best.isEmpty) {
-        for(a = 0; a < arrays.length; a = a + 1) {
-            if(arrays[a].length > best.length) {
-                best = arrays[a];
-            }
-        }
-    }
-    if(best.isEmpty) {
-        throwSourceError("notFound", "MangaKatana shows no pages for this chapter");
-    }
-    return buildPages({
-        "uid": uid,
-        "value": best
-    });
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "Referer": katanaBaseUrl() + "/"
-    };
 }
