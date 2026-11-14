@@ -3374,8 +3374,9 @@
     {
       "category": "manga",
       "path": "manga/lh_translation",
-      "revision": "a88d4797799f5018",
-      "apiVersion": 1,
+      "revision": "aced50fcde0effe8",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "LHTranslation",
         "uid": "3dcd16a1-5ca5-4f24-a7ad-c34aa388eff3",
@@ -3383,7 +3384,9 @@
         "type": 0,
         "nsfw": false,
         "language": "English",
-        "version": 1,
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "searchAvailable": true,
         "protectorConfig": null,
         "filters": [
@@ -3433,8 +3436,9 @@
     {
       "category": "manga",
       "path": "manga/lily_manga",
-      "revision": "986aaff870aca967",
-      "apiVersion": 1,
+      "revision": "c77a7133552974b5",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "LilyManga",
         "uid": "e3c6de82-103b-49f1-8668-bf72382ac7fe",
@@ -3442,7 +3446,9 @@
         "type": 0,
         "nsfw": true,
         "language": "English",
-        "version": 1,
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "searchAvailable": true,
         "protectorConfig": null,
         "filters": [
@@ -4143,8 +4149,9 @@
     {
       "category": "manga",
       "path": "manga/manga_district",
-      "revision": "14aa6e4350471347",
-      "apiVersion": 1,
+      "revision": "1a3f3ebc36732795",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Manga District",
         "uid": "9f508ac8-4f55-465f-a633-3dfa2bd4a9b1",
@@ -4152,7 +4159,9 @@
         "type": 0,
         "nsfw": true,
         "language": "English",
-        "version": 1,
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manhwa",
           "manga",
@@ -5064,8 +5073,9 @@
     {
       "category": "manga",
       "path": "manga/manga_read",
-      "revision": "ce976967440d5b8d",
-      "apiVersion": 1,
+      "revision": "917324ceeca9cfa3",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "MangaRead",
         "uid": "de80290e-ad4e-44e5-8f6e-9b2c8abe43ae",
@@ -5073,7 +5083,9 @@
         "type": 0,
         "nsfw": false,
         "language": "English",
-        "version": 1,
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "searchAvailable": true,
         "protectorConfig": null,
         "filters": [
@@ -5123,8 +5135,9 @@
     {
       "category": "manga",
       "path": "manga/manga_sushi",
-      "revision": "5a12a8c80c7c5cf8",
-      "apiVersion": 1,
+      "revision": "3c05d571bebd88ae",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Mangasushi",
         "uid": "e4ff307c-e817-4983-9e2f-9ea8d0b9b3e8",
@@ -5132,7 +5145,9 @@
         "type": 0,
         "nsfw": false,
         "language": "English",
-        "version": 1,
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "searchAvailable": true,
         "protectorConfig": null,
         "filters": [
@@ -5578,8 +5593,9 @@
     {
       "category": "manga",
       "path": "manga/manhua_plus",
-      "revision": "a75d3aed01c6509b",
-      "apiVersion": 1,
+      "revision": "5a7a7d637037d717",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "ManhuaPlus",
         "uid": "0d052917-8201-4b57-ba89-72164e9deaec",
@@ -5587,7 +5603,9 @@
         "type": 0,
         "nsfw": false,
         "language": "English",
-        "version": 1,
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manhua",
           "manhwa"

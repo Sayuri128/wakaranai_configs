@@ -3,7 +3,7 @@ import "html";
 import "manga_models";
 import "converter";
 
-class MadaraEngine {
+abstract class MadaraSource extends MangaSource {
     settings: any;
 
     function constructor(settings) {
@@ -134,7 +134,7 @@ class MadaraEngine {
         return "";
     }
 
-    function checkResponse(response, label) {
+    function pageBody(response, label) {
         statusCode = response["statusCode"];
         if (statusCode >= 200) {
             if (statusCode < 400) {
@@ -159,7 +159,7 @@ class MadaraEngine {
             "paths": {},
             "headers": this.requestHeaders(this.baseUrl() + "/")
         });
-        body = this.checkResponse(response, label);
+        body = this.pageBody(response, label);
         return createHTMLParser(body);
     }
 
@@ -210,7 +210,7 @@ class MadaraEngine {
         return params;
     }
 
-    function getGallery(page, query, filters) {
+    override function getGallery(page, query, filters) {
         searchQuery = query;
         if (searchQuery == null) {
             searchQuery = "";
@@ -242,7 +242,7 @@ class MadaraEngine {
         if (response["statusCode"] == 404) {
             return [];
         }
-        body = this.checkResponse(response, "gallery page " + parseString(page));
+        body = this.pageBody(response, "gallery page " + parseString(page));
         return this.parseGallery(createHTMLParser(body));
     }
 
@@ -268,7 +268,7 @@ class MadaraEngine {
                 "vars[manga_archives_item_layout]": "big_thumbnail"
             }
         });
-        body = this.checkResponse(response, "gallery page " + parseString(page));
+        body = this.pageBody(response, "gallery page " + parseString(page));
         if (body.trim() == "") {
             return [];
         }
@@ -417,7 +417,7 @@ class MadaraEngine {
         return null;
     }
 
-    function getConcrete(uid, data) {
+    override function getConcrete(uid, data) {
         mangaPath = this.trimSlashes(uid);
         mangaUrl = this.pageUrl(mangaPath);
         document = this.fetchDocument(mangaUrl, {}, "title page");
@@ -631,7 +631,7 @@ class MadaraEngine {
         return false;
     }
 
-    function getPages(uid, data) {
+    override function getPages(uid, data) {
         chapterPath = this.trimSlashes(uid);
         chapterUrl = this.pageUrl(chapterPath);
         document = this.fetchDocument(chapterUrl, {"style": "list"}, "chapter page");
@@ -662,31 +662,11 @@ class MadaraEngine {
         return buildPages({"uid": chapterPath, "value": pageUrls});
     }
 
-    function getImageHeaders(uid, data) {
+    override function getImageHeaders(uid, data) {
         return {
             "User-Agent": this.userAgent(),
             "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
             "Referer": this.baseUrl() + "/"
         };
     }
-}
-
-function madaraGetGallery(settings, page, query, filters) {
-    source = new MadaraEngine(settings);
-    return source.getGallery(page, query, filters);
-}
-
-function madaraGetConcrete(settings, uid) {
-    source = new MadaraEngine(settings);
-    return source.getConcrete(uid, {});
-}
-
-function madaraGetPages(settings, uid) {
-    source = new MadaraEngine(settings);
-    return source.getPages(uid, {});
-}
-
-function madaraGetImageHeaders(settings) {
-    source = new MadaraEngine(settings);
-    return source.getImageHeaders("", {});
 }
