@@ -348,48 +348,163 @@ function anilibriaPageSize(requestedSize) {
     return requestedSize;
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    galleryPage = page;
-    if (galleryPage == null || galleryPage < 1) {
-        galleryPage = 1;
-    }
-    galleryLimit = anilibriaPageSize(pageSize);
-    galleryParts = ["page=" + parseString(galleryPage), "limit=" + parseString(galleryLimit)];
-    galleryFilterParts = anilibriaFilterParts(filters);
-    for (gp = 0; gp < galleryFilterParts.length; gp = gp + 1) {
-        galleryParts.push(galleryFilterParts[gp]);
-    }
-    searchText = "";
-    if (query != null) {
-        searchText = parseString(query).trim();
-    }
-    if (searchText != "") {
-        galleryParts.push(anilibriaFilterParam("search") + "=" + urlEncode(searchText));
-    } else {
-        galleryFeed = feed;
-        if (galleryFeed == null) {
-            galleryFeed = "";
+class Extension extends AnimeSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        galleryPage = page;
+        if (galleryPage == null || galleryPage < 1) {
+            galleryPage = 1;
         }
-        galleryParts.push(anilibriaFilterParam("sorting") + "=" + anilibriaFeedSorting(galleryFeed));
-        if (galleryFeed == "ongoing" && anilibriaHasFilter(galleryFilterParts, "publish_statuses") == false) {
-            galleryParts.push(anilibriaFilterParam("publish_statuses") + "=IS_ONGOING");
+        galleryLimit = anilibriaPageSize(pageSize);
+        galleryParts = ["page=" + parseString(galleryPage), "limit=" + parseString(galleryLimit)];
+        galleryFilterParts = anilibriaFilterParts(filters);
+        for (gp = 0; gp < galleryFilterParts.length; gp = gp + 1) {
+            galleryParts.push(galleryFilterParts[gp]);
         }
-    }
-    catalogPage = anilibriaRequest("/anime/catalog/releases", galleryParts.join("&"), "catalogue page " + parseString(galleryPage));
-    catalogReleases = catalogPage["data"];
-    galleryItems = [];
-    if (catalogReleases == null) {
+        searchText = "";
+        if (query != null) {
+            searchText = parseString(query).trim();
+        }
+        if (searchText != "") {
+            galleryParts.push(anilibriaFilterParam("search") + "=" + urlEncode(searchText));
+        } else {
+            galleryFeed = feed;
+            if (galleryFeed == null) {
+                galleryFeed = "";
+            }
+            galleryParts.push(anilibriaFilterParam("sorting") + "=" + anilibriaFeedSorting(galleryFeed));
+            if (galleryFeed == "ongoing" && anilibriaHasFilter(galleryFilterParts, "publish_statuses") == false) {
+                galleryParts.push(anilibriaFilterParam("publish_statuses") + "=IS_ONGOING");
+            }
+        }
+        catalogPage = anilibriaRequest("/anime/catalog/releases", galleryParts.join("&"), "catalogue page " + parseString(galleryPage));
+        catalogReleases = catalogPage["data"];
+        galleryItems = [];
+        if (catalogReleases == null) {
+            return galleryItems;
+        }
+        galleryOrigin = anilibriaMediaOrigin();
+        for (gi = 0; gi < catalogReleases.length; gi = gi + 1) {
+            catalogRelease = catalogReleases[gi];
+            if (catalogRelease == null) {
+                continue;
+            }
+            galleryItems.push(anilibriaGalleryItem(catalogRelease, galleryOrigin));
+        }
         return galleryItems;
     }
-    galleryOrigin = anilibriaMediaOrigin();
-    for (gi = 0; gi < catalogReleases.length; gi = gi + 1) {
-        catalogRelease = catalogReleases[gi];
-        if (catalogRelease == null) {
-            continue;
+
+    override function getConcrete(uid, data) {
+        concreteUid = parseString(uid);
+        concreteRelease = anilibriaRequest(anilibriaReleasePath(concreteUid), "", "release " + concreteUid);
+        concreteOrigin = anilibriaMediaOrigin();
+        concreteGroups = [];
+        concreteVideos = anilibriaPlayableVideos(concreteRelease, concreteOrigin);
+        if (concreteVideos.isEmpty) {
+            fallbackVideos = anilibriaExternalVideos(concreteRelease);
+            if (fallbackVideos.isEmpty == false) {
+                concreteGroups.push(buildAnimeVideoGroup({"title": "Внешний плеер", "videos": fallbackVideos}));
+            }
+        } else {
+            concreteGroups.push(buildAnimeVideoGroup({"title": "AniLibria", "videos": concreteVideos}));
         }
-        galleryItems.push(anilibriaGalleryItem(catalogRelease, galleryOrigin));
+        concreteAlias = concreteRelease["alias"];
+        concreteLink = null;
+        if (concreteAlias != null && concreteAlias != "") {
+            concreteLink = anilibriaSiteOrigin() + "/anime/releases/release/" + concreteAlias;
+        }
+        return buildConcrete({
+            "uid": concreteUid,
+            "cover": anilibriaPoster(concreteRelease["poster"], concreteOrigin),
+            "title": anilibriaMainTitle(concreteRelease),
+            "alternativeTitles": anilibriaAlternativeTitles(concreteRelease),
+            "status": anilibriaStatus(concreteRelease),
+            "groups": concreteGroups,
+            "tags": anilibriaConcreteTags(concreteRelease),
+            "description": anilibriaDescription(concreteRelease),
+            "year": concreteRelease["year"],
+            "rating": anilibriaRating(concreteRelease),
+            "url": concreteLink
+        });
     }
-    return galleryItems;
+
+    function getVideoSources(uid, src, data) {
+        sourceUid = parseString(uid);
+        if (sourceUid.startsWith("external/")) {
+            return [];
+        }
+        sourceData = data;
+        if (sourceData == null) {
+            sourceData = {};
+        }
+        episodePath = "/anime/releases/episodes/" + urlEncode(sourceUid);
+        episodeResponse = anilibriaFetch(episodePath, "");
+        episodeStatus = episodeResponse["statusCode"];
+        freshEpisode = null;
+        if (episodeStatus == 200) {
+            freshEpisode = anilibriaDecode(episodeResponse, "episode " + sourceUid);
+        } else if (episodeStatus == 404) {
+            anilibriaCheckStatus(episodeResponse, "episode " + sourceUid);
+        } else if (anilibriaStoredLinks(sourceData).isEmpty) {
+            anilibriaCheckStatus(episodeResponse, "episode " + sourceUid);
+        }
+        if (freshEpisode == null) {
+            return anilibriaBuildSources(anilibriaStoredLinks(sourceData), anilibriaStoredSkip(sourceData));
+        }
+        freshLinks = anilibriaEpisodeLinks(freshEpisode, anilibriaMediaOrigin());
+        if (freshLinks.isEmpty) {
+            blockedKind = anilibriaBlockedReason(freshEpisode["release"]);
+            if (blockedKind == "regionBlocked") {
+                throwSourceError("regionBlocked", "AniLibria blocks this release in your region");
+            }
+            if (blockedKind == "notFound") {
+                throwSourceError("notFound", "AniLibria removed this release at the request of the copyright holder");
+            }
+            throwSourceError("notFound", "AniLibria has no video for this episode yet");
+        }
+        return anilibriaBuildSources(freshLinks, anilibriaSkipMarkers(freshEpisode));
+    }
+
+    function getRelated(uid, data) {
+        relatedUid = parseString(uid);
+        relatedItems = [];
+        relatedResponse = anilibriaFetch("/anime/franchises/release/" + urlEncode(relatedUid), "");
+        if (relatedResponse["statusCode"] != 200) {
+            return relatedItems;
+        }
+        franchiseList = jsonDecode(relatedResponse["body"]);
+        if (franchiseList == null) {
+            return relatedItems;
+        }
+        relatedOrigin = anilibriaMediaOrigin();
+        seenReleases = [relatedUid];
+        for (fr = 0; fr < franchiseList.length; fr = fr + 1) {
+            franchiseEntry = franchiseList[fr];
+            if (franchiseEntry == null) {
+                continue;
+            }
+            franchiseReleases = franchiseEntry["franchise_releases"];
+            if (franchiseReleases == null) {
+                continue;
+            }
+            for (fe = 0; fe < franchiseReleases.length; fe = fe + 1) {
+                franchiseLink = franchiseReleases[fe];
+                if (franchiseLink == null) {
+                    continue;
+                }
+                linkedRelease = franchiseLink["release"];
+                if (linkedRelease == null) {
+                    continue;
+                }
+                linkedUid = parseString(linkedRelease["id"]);
+                if (seenReleases.contains(linkedUid)) {
+                    continue;
+                }
+                seenReleases.push(linkedUid);
+                relatedItems.push(anilibriaGalleryItem(linkedRelease, relatedOrigin));
+            }
+        }
+        return relatedItems;
+    }
 }
 
 function anilibriaReleasePath(releaseKey) {
@@ -609,40 +724,6 @@ function anilibriaExternalVideos(externalRelease) {
     return externalVideos;
 }
 
-function getConcrete(uid, data) {
-    concreteUid = parseString(uid);
-    concreteRelease = anilibriaRequest(anilibriaReleasePath(concreteUid), "", "release " + concreteUid);
-    concreteOrigin = anilibriaMediaOrigin();
-    concreteGroups = [];
-    concreteVideos = anilibriaPlayableVideos(concreteRelease, concreteOrigin);
-    if (concreteVideos.isEmpty) {
-        fallbackVideos = anilibriaExternalVideos(concreteRelease);
-        if (fallbackVideos.isEmpty == false) {
-            concreteGroups.push(buildAnimeVideoGroup({"title": "Внешний плеер", "videos": fallbackVideos}));
-        }
-    } else {
-        concreteGroups.push(buildAnimeVideoGroup({"title": "AniLibria", "videos": concreteVideos}));
-    }
-    concreteAlias = concreteRelease["alias"];
-    concreteLink = null;
-    if (concreteAlias != null && concreteAlias != "") {
-        concreteLink = anilibriaSiteOrigin() + "/anime/releases/release/" + concreteAlias;
-    }
-    return buildConcrete({
-        "uid": concreteUid,
-        "cover": anilibriaPoster(concreteRelease["poster"], concreteOrigin),
-        "title": anilibriaMainTitle(concreteRelease),
-        "alternativeTitles": anilibriaAlternativeTitles(concreteRelease),
-        "status": anilibriaStatus(concreteRelease),
-        "groups": concreteGroups,
-        "tags": anilibriaConcreteTags(concreteRelease),
-        "description": anilibriaDescription(concreteRelease),
-        "year": concreteRelease["year"],
-        "rating": anilibriaRating(concreteRelease),
-        "url": concreteLink
-    });
-}
-
 function anilibriaStoredLinks(storedData) {
     if (storedData == null) {
         return [];
@@ -694,83 +775,4 @@ function anilibriaBlockedReason(blockedRelease) {
         return "notFound";
     }
     return null;
-}
-
-function getVideoSources(uid, src, data) {
-    sourceUid = parseString(uid);
-    if (sourceUid.startsWith("external/")) {
-        return [];
-    }
-    sourceData = data;
-    if (sourceData == null) {
-        sourceData = {};
-    }
-    episodePath = "/anime/releases/episodes/" + urlEncode(sourceUid);
-    episodeResponse = anilibriaFetch(episodePath, "");
-    episodeStatus = episodeResponse["statusCode"];
-    freshEpisode = null;
-    if (episodeStatus == 200) {
-        freshEpisode = anilibriaDecode(episodeResponse, "episode " + sourceUid);
-    } else if (episodeStatus == 404) {
-        anilibriaCheckStatus(episodeResponse, "episode " + sourceUid);
-    } else if (anilibriaStoredLinks(sourceData).isEmpty) {
-        anilibriaCheckStatus(episodeResponse, "episode " + sourceUid);
-    }
-    if (freshEpisode == null) {
-        return anilibriaBuildSources(anilibriaStoredLinks(sourceData), anilibriaStoredSkip(sourceData));
-    }
-    freshLinks = anilibriaEpisodeLinks(freshEpisode, anilibriaMediaOrigin());
-    if (freshLinks.isEmpty) {
-        blockedKind = anilibriaBlockedReason(freshEpisode["release"]);
-        if (blockedKind == "regionBlocked") {
-            throwSourceError("regionBlocked", "AniLibria blocks this release in your region");
-        }
-        if (blockedKind == "notFound") {
-            throwSourceError("notFound", "AniLibria removed this release at the request of the copyright holder");
-        }
-        throwSourceError("notFound", "AniLibria has no video for this episode yet");
-    }
-    return anilibriaBuildSources(freshLinks, anilibriaSkipMarkers(freshEpisode));
-}
-
-function getRelated(uid, data) {
-    relatedUid = parseString(uid);
-    relatedItems = [];
-    relatedResponse = anilibriaFetch("/anime/franchises/release/" + urlEncode(relatedUid), "");
-    if (relatedResponse["statusCode"] != 200) {
-        return relatedItems;
-    }
-    franchiseList = jsonDecode(relatedResponse["body"]);
-    if (franchiseList == null) {
-        return relatedItems;
-    }
-    relatedOrigin = anilibriaMediaOrigin();
-    seenReleases = [relatedUid];
-    for (fr = 0; fr < franchiseList.length; fr = fr + 1) {
-        franchiseEntry = franchiseList[fr];
-        if (franchiseEntry == null) {
-            continue;
-        }
-        franchiseReleases = franchiseEntry["franchise_releases"];
-        if (franchiseReleases == null) {
-            continue;
-        }
-        for (fe = 0; fe < franchiseReleases.length; fe = fe + 1) {
-            franchiseLink = franchiseReleases[fe];
-            if (franchiseLink == null) {
-                continue;
-            }
-            linkedRelease = franchiseLink["release"];
-            if (linkedRelease == null) {
-                continue;
-            }
-            linkedUid = parseString(linkedRelease["id"]);
-            if (seenReleases.contains(linkedUid)) {
-                continue;
-            }
-            seenReleases.push(linkedUid);
-            relatedItems.push(anilibriaGalleryItem(linkedRelease, relatedOrigin));
-        }
-    }
-    return relatedItems;
 }
