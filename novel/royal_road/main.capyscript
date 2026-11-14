@@ -54,34 +54,146 @@ function royalRoadFeedOrder(feedId) {
     return "popularity";
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    feedId = "weekly-popular";
-    if(feed != null && feed != "") {
-        feedId = feed;
-    }
-    trimmedQuery = "";
-    if(query != null) {
-        trimmedQuery = parseString(query).trim();
-    }
-    searchParts = royalRoadFilterParts(filters);
-    if(trimmedQuery == "" && searchParts.isEmpty) {
-        if(feedId == "trending" && page > 1) {
+class Extension extends NovelSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        feedId = "weekly-popular";
+        if(feed != null && feed != "") {
+            feedId = feed;
+        }
+        trimmedQuery = "";
+        if(query != null) {
+            trimmedQuery = parseString(query).trim();
+        }
+        searchParts = royalRoadFilterParts(filters);
+        if(trimmedQuery == "" && searchParts.isEmpty) {
+            if(feedId == "trending" && page > 1) {
+                return [];
+            }
+            return royalRoadListItems(royalRoadPage("/fictions/" + feedId + "?page=" + parseString(page), "royal road " + feedId));
+        }
+        if(trimmedQuery != "") {
+            searchParts.push("title=" + urlEncode(trimmedQuery));
+        } else {
+            searchParts.push("orderBy=" + royalRoadFeedOrder(feedId));
+            searchParts.push("dir=desc");
+        }
+        searchParts.push("page=" + parseString(page));
+        document = royalRoadPage("/fictions/search?" + searchParts.join("&"), "royal road search");
+        if(royalRoadPastLastPage(document, page)) {
             return [];
         }
-        return royalRoadListItems(royalRoadPage("/fictions/" + feedId + "?page=" + parseString(page), "royal road " + feedId));
+        return royalRoadListItems(document);
     }
-    if(trimmedQuery != "") {
-        searchParts.push("title=" + urlEncode(trimmedQuery));
-    } else {
-        searchParts.push("orderBy=" + royalRoadFeedOrder(feedId));
-        searchParts.push("dir=desc");
+
+    override function getConcrete(uid, data) {
+        body = royalRoadRequest(royalRoadBaseUrl() + "/fiction/" + uid, {}, "royal road fiction");
+        document = createHTMLParser(body);
+        heading = document.querySelector(".fic-title h1");
+        if(heading == null) {
+            throw "Royal Road returned an unexpected page (royal road fiction)";
+        }
+        canonicalUrl = royalRoadBaseUrl() + "/fiction/" + uid;
+        canonicalLink = document.querySelector("link[rel='canonical']");
+        if(canonicalLink != null) {
+            canonicalUrl = royalRoadAttribute(canonicalLink, "href");
+        }
+        chapters = royalRoadChapters(uid, body);
+        groups = [];
+        if(chapters.length > 0) {
+            groups.push(buildChapterGroups({
+                "title": "Chapters",
+                "elements": chapters
+            }));
+        }
+        tags = royalRoadTexts(document, ".fiction-info span.bg-blue-hoki");
+        statusLabels = tags;
+        fictionTags = royalRoadTexts(document, ".fiction-info a.fiction-tag");
+        shownTags = [];
+        for(t = 0; t < tags.length; t = t + 1) {
+            if(tags[t].toUpperCase() != tags[t]) {
+                shownTags.push(tags[t]);
+            }
+        }
+        for(f = 0; f < fictionTags.length; f = f + 1) {
+            shownTags.push(fictionTags[f]);
+        }
+        rating = null;
+        ratingMeta = document.querySelector("meta[property='books:rating:value']");
+        if(ratingMeta != null) {
+            rating = parseDouble(royalRoadAttribute(ratingMeta, "content"));
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": heading.text.trim(),
+            "cover": royalRoadCover(document.querySelector(".cover-art-container img")),
+            "description": royalRoadDescription(document),
+            "tags": shownTags,
+            "status": royalRoadStatus(statusLabels),
+            "alternativeTitles": [],
+            "authors": royalRoadTexts(document, ".fic-title h4 a"),
+            "rating": rating,
+            "url": canonicalUrl,
+            "groups": groups
+        });
     }
-    searchParts.push("page=" + parseString(page));
-    document = royalRoadPage("/fictions/search?" + searchParts.join("&"), "royal road search");
-    if(royalRoadPastLastPage(document, page)) {
-        return [];
+
+    override function getChapterText(uid, data) {
+        chapterId = uid.split("/")[1];
+        body = royalRoadRequest(royalRoadBaseUrl() + "/fiction/chapter/" + chapterId, {}, "royal road chapter");
+        document = createHTMLParser(body);
+        content = document.querySelector(".chapter-inner.chapter-content");
+        if(content == null) {
+            if(body.contains("This chapter is locked") || body.contains("premium")) {
+                throwSourceError("loginRequired", "Royal Road keeps this chapter for paying readers");
+            }
+            throw "Royal Road returned an unexpected page (royal road chapter)";
+        }
+        hiddenClasses = royalRoadHiddenClasses(body);
+        chapterHtml = royalRoadVisibleHtml(content, hiddenClasses);
+        if(chapterHtml == "") {
+            throw "the chapter has no text (royal road chapter)";
+        }
+        if(getPreference("authorNotes") != false) {
+            contentAt = body.indexOf("chapter-inner chapter-content");
+            noteMarker = 'class="portlet solid author-note-portlet';
+            noteChunks = body.split(noteMarker);
+            notePositions = [];
+            notePosition = 0;
+            for(k = 0; k < noteChunks.length - 1; k = k + 1) {
+                notePosition = notePosition + noteChunks[k].length;
+                notePositions.push(notePosition);
+                notePosition = notePosition + noteMarker.length;
+            }
+            notes = document.querySelectorAll(".author-note-portlet");
+            beforeNotes = "";
+            afterNotes = "";
+            for(n = 0; n < notes.length; n = n + 1) {
+                noteHtml = royalRoadNoteHtml(notes[n], hiddenClasses);
+                if(noteHtml == "") {
+                    continue;
+                }
+                noteAt = -1;
+                if(n < notePositions.length) {
+                    noteAt = notePositions[n];
+                }
+                if(noteAt >= 0 && noteAt < contentAt) {
+                    beforeNotes = beforeNotes + noteHtml + "<hr>";
+                } else {
+                    afterNotes = afterNotes + "<hr>" + noteHtml;
+                }
+            }
+            chapterHtml = beforeNotes + chapterHtml + afterNotes;
+        }
+        chapterTitle = "";
+        titleElement = document.querySelector(".fic-header h1");
+        if(titleElement != null) {
+            chapterTitle = titleElement.text.trim();
+        }
+        if(chapterTitle == "") {
+            return buildNovelChapter({"html": chapterHtml});
+        }
+        return buildNovelChapter({"html": chapterHtml, "title": chapterTitle});
     }
-    return royalRoadListItems(document);
 }
 
 function royalRoadPastLastPage(document, page) {
@@ -256,58 +368,6 @@ function royalRoadDescription(document) {
     return paragraphs.join(royalRoadNewline());
 }
 
-function getConcrete(uid, data) {
-    body = royalRoadRequest(royalRoadBaseUrl() + "/fiction/" + uid, {}, "royal road fiction");
-    document = createHTMLParser(body);
-    heading = document.querySelector(".fic-title h1");
-    if(heading == null) {
-        throw "Royal Road returned an unexpected page (royal road fiction)";
-    }
-    canonicalUrl = royalRoadBaseUrl() + "/fiction/" + uid;
-    canonicalLink = document.querySelector("link[rel='canonical']");
-    if(canonicalLink != null) {
-        canonicalUrl = royalRoadAttribute(canonicalLink, "href");
-    }
-    chapters = royalRoadChapters(uid, body);
-    groups = [];
-    if(chapters.length > 0) {
-        groups.push(buildChapterGroups({
-            "title": "Chapters",
-            "elements": chapters
-        }));
-    }
-    tags = royalRoadTexts(document, ".fiction-info span.bg-blue-hoki");
-    statusLabels = tags;
-    fictionTags = royalRoadTexts(document, ".fiction-info a.fiction-tag");
-    shownTags = [];
-    for(t = 0; t < tags.length; t = t + 1) {
-        if(tags[t].toUpperCase() != tags[t]) {
-            shownTags.push(tags[t]);
-        }
-    }
-    for(f = 0; f < fictionTags.length; f = f + 1) {
-        shownTags.push(fictionTags[f]);
-    }
-    rating = null;
-    ratingMeta = document.querySelector("meta[property='books:rating:value']");
-    if(ratingMeta != null) {
-        rating = parseDouble(royalRoadAttribute(ratingMeta, "content"));
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": heading.text.trim(),
-        "cover": royalRoadCover(document.querySelector(".cover-art-container img")),
-        "description": royalRoadDescription(document),
-        "tags": shownTags,
-        "status": royalRoadStatus(statusLabels),
-        "alternativeTitles": [],
-        "authors": royalRoadTexts(document, ".fic-title h4 a"),
-        "rating": rating,
-        "url": canonicalUrl,
-        "groups": groups
-    });
-}
-
 function royalRoadChapters(fictionId, body) {
     chaptersJson = royalRoadTextBetween(body, "window.chapters = ", ";" + royalRoadNewline());
     if(chaptersJson == null) {
@@ -398,62 +458,4 @@ function royalRoadNoteHtml(noteElement, hiddenClasses) {
         return "";
     }
     return "<blockquote><p><strong>Author's note</strong></p>" + noteHtml + "</blockquote>";
-}
-
-function getChapterText(uid, data) {
-    chapterId = uid.split("/")[1];
-    body = royalRoadRequest(royalRoadBaseUrl() + "/fiction/chapter/" + chapterId, {}, "royal road chapter");
-    document = createHTMLParser(body);
-    content = document.querySelector(".chapter-inner.chapter-content");
-    if(content == null) {
-        if(body.contains("This chapter is locked") || body.contains("premium")) {
-            throwSourceError("loginRequired", "Royal Road keeps this chapter for paying readers");
-        }
-        throw "Royal Road returned an unexpected page (royal road chapter)";
-    }
-    hiddenClasses = royalRoadHiddenClasses(body);
-    chapterHtml = royalRoadVisibleHtml(content, hiddenClasses);
-    if(chapterHtml == "") {
-        throw "the chapter has no text (royal road chapter)";
-    }
-    if(getPreference("authorNotes") != false) {
-        contentAt = body.indexOf("chapter-inner chapter-content");
-        noteMarker = 'class="portlet solid author-note-portlet';
-        noteChunks = body.split(noteMarker);
-        notePositions = [];
-        notePosition = 0;
-        for(k = 0; k < noteChunks.length - 1; k = k + 1) {
-            notePosition = notePosition + noteChunks[k].length;
-            notePositions.push(notePosition);
-            notePosition = notePosition + noteMarker.length;
-        }
-        notes = document.querySelectorAll(".author-note-portlet");
-        beforeNotes = "";
-        afterNotes = "";
-        for(n = 0; n < notes.length; n = n + 1) {
-            noteHtml = royalRoadNoteHtml(notes[n], hiddenClasses);
-            if(noteHtml == "") {
-                continue;
-            }
-            noteAt = -1;
-            if(n < notePositions.length) {
-                noteAt = notePositions[n];
-            }
-            if(noteAt >= 0 && noteAt < contentAt) {
-                beforeNotes = beforeNotes + noteHtml + "<hr>";
-            } else {
-                afterNotes = afterNotes + "<hr>" + noteHtml;
-            }
-        }
-        chapterHtml = beforeNotes + chapterHtml + afterNotes;
-    }
-    chapterTitle = "";
-    titleElement = document.querySelector(".fic-header h1");
-    if(titleElement != null) {
-        chapterTitle = titleElement.text.trim();
-    }
-    if(chapterTitle == "") {
-        return buildNovelChapter({"html": chapterHtml});
-    }
-    return buildNovelChapter({"html": chapterHtml, "title": chapterTitle});
 }
