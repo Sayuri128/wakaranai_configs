@@ -55,6 +55,7 @@ final RegExp _incrementBeforeContinue = RegExp(
 
 const int _legacyApiVersion = 1;
 const int _latestApiVersion = 3;
+const int _firstApiVersionCheckedByContractTest = 3;
 
 const Map<String, int> _moduleApiVersions = {
   'preferences': 2,
@@ -97,6 +98,8 @@ const Map<String, int> _downloadConfigFieldApiVersions = {
 };
 
 final RegExp _semanticVersion = RegExp(r'^\d+\.\d+\.\d+$');
+final RegExp _extensionClass =
+    RegExp(r'^class\s+Extension\b', multiLine: true);
 final RegExp _bodyBytesAccess = RegExp(r'''["']bodyBytes["']|\.bodyBytes''');
 final RegExp _apiFunctionCall =
     RegExp('\\b(${_functionApiVersions.keys.join('|')})\\s*\\(');
@@ -183,14 +186,18 @@ void _validateExtension(Directory dir, String name, String category,
   final functions = <String>{};
   final imports = <String>{};
   final newer = _newerCategories[category];
+  final checkedByReleasedParser =
+      _declaredApiVersion(decoded) < _firstApiVersionCheckedByContractTest;
   _validateScript(script, functions, imports, <String>{}, features,
-      {if (newer != null) newer.modelsModule}, fail);
+      {if (newer != null) newer.modelsModule}, checkedByReleasedParser, fail);
   if (newer != null && !imports.contains(newer.modelsModule)) {
     fail('main.capyscript must import "${newer.modelsModule}"');
   }
-  for (final required in _requiredFunctions[category]!) {
-    if (!functions.contains(required)) {
-      fail('main.capyscript does not define $required');
+  if (checkedByReleasedParser) {
+    for (final required in _requiredFunctions[category]!) {
+      if (!functions.contains(required)) {
+        fail('main.capyscript does not define $required');
+      }
     }
   }
   _validateApiFeatures(_declaredApiVersion(decoded), features, fail);
@@ -827,6 +834,7 @@ void _validateScript(
     Set<String> visited,
     List<_ApiFeature> features,
     Set<String> categoryModules,
+    bool checkedByReleasedParser,
     void Function(String) fail) {
   final path = file.absolute.path;
   if (!visited.add(path)) {
@@ -836,29 +844,31 @@ void _validateScript(
   final source = file.readAsStringSync();
   final code = _blankStringsAndComments(source);
 
-  final List<ASTFunctionDeclarationNode> declarations;
-  try {
-    declarations = Parser(source: source).parse().functions;
-  } catch (e) {
-    fail('$label does not parse: ${_firstLine(e.toString())}');
-    return;
-  }
-  final parsed = declarations.map((f) => f.functionName).toList();
-  functions.addAll(parsed);
-  _collectGalleryParameterApiFeatures(declarations, label, features);
-
-  for (final match in _topLevelFunction.allMatches(code)) {
-    final declared = match.group(1)!;
-    if (!parsed.contains(declared)) {
-      fail('$label: function $declared is never parsed; check the syntax above '
-          'line ${_lineOf(code, match.start)}');
-      break;
+  if (checkedByReleasedParser) {
+    final List<ASTFunctionDeclarationNode> declarations;
+    try {
+      declarations = Parser(source: source).parse().functions;
+    } catch (e) {
+      fail('$label does not parse: ${_firstLine(e.toString())}');
+      return;
     }
-  }
+    final parsed = declarations.map((f) => f.functionName).toList();
+    functions.addAll(parsed);
+    _collectGalleryParameterApiFeatures(declarations, label, features);
 
-  for (final match in _incrementBeforeContinue.allMatches(code)) {
-    fail('$label:${_lineOf(code, match.start)}: "${match.group(1)}" is '
-        'incremented before continue, which skips the next iteration');
+    for (final match in _topLevelFunction.allMatches(code)) {
+      final declared = match.group(1)!;
+      if (!parsed.contains(declared)) {
+        fail('$label: function $declared is never parsed; check the syntax '
+            'above line ${_lineOf(code, match.start)}');
+        break;
+      }
+    }
+
+    for (final match in _incrementBeforeContinue.allMatches(code)) {
+      fail('$label:${_lineOf(code, match.start)}: "${match.group(1)}" is '
+          'incremented before continue, which skips the next iteration');
+    }
   }
 
   for (final match in _apiFunctionCall.allMatches(code)) {
@@ -870,8 +880,8 @@ void _validateScript(
   if (_bodyBytesAccess.hasMatch(code)) {
     features.add(_ApiFeature('$label reads bodyBytes', 3));
   }
-  if (parsed.contains('onInit')) {
-    features.add(_ApiFeature('$label defines onInit', 3));
+  if (_extensionClass.hasMatch(code)) {
+    features.add(_ApiFeature('$label declares class Extension', 3));
   }
 
   for (final match in _import.allMatches(code)) {
@@ -897,7 +907,7 @@ void _validateScript(
       continue;
     }
     _validateScript(imported, functions, imports, visited, features,
-        categoryModules, fail);
+        categoryModules, checkedByReleasedParser, fail);
   }
 }
 
