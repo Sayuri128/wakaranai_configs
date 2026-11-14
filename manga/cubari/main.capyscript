@@ -130,25 +130,116 @@ function cubariSeries(uid) {
     return cubariGetJson("/read/api/" + uidParts[0] + "/series/" + uidParts[1] + "/", "series " + uid);
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    if(page > 1 || query == null) {
-        return [];
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        if(page > 1 || query == null) {
+            return [];
+        }
+        queryText = parseString(query).trim();
+        if(queryText == "") {
+            return [];
+        }
+        uid = cubariUidFromLink(queryText);
+        if(uid == "") {
+            throwSourceError("unsupported", "paste a gist, imgur, reddit, imgchest, catbox, MangaDex, WeebCentral or cubari.moe link");
+        }
+        series = cubariSeries(uid);
+        return [buildGallery({
+            "uid": uid,
+            "title": cubariTitle(series),
+            "cover": cubariCover(series),
+            "data": {}
+        })];
     }
-    queryText = parseString(query).trim();
-    if(queryText == "") {
-        return [];
+
+    override function getConcrete(uid, data) {
+        series = cubariSeries(uid);
+        chapterMap = series["chapters"];
+        groupIds = [];
+        groupElements = {};
+        if(chapterMap != null) {
+            chapterKeys = cubariSortedKeys(chapterMap);
+            for(k = 0; k < chapterKeys.length; k = k + 1) {
+                chapterKey = chapterKeys[k];
+                chapterInfo = chapterMap[chapterKey];
+                chapterGroups = chapterInfo["groups"];
+                if(chapterGroups == null) {
+                    continue;
+                }
+                chapterGroupIds = cubariMapKeys(chapterGroups);
+                for(cg = 0; cg < chapterGroupIds.length; cg = cg + 1) {
+                    groupId = chapterGroupIds[cg];
+                    if(groupIds.contains(groupId) == false) {
+                        groupIds.push(groupId);
+                        groupElements[groupId] = [];
+                    }
+                    groupChapters = groupElements[groupId];
+                    groupChapters.push(cubariChapter(uid, chapterKey, groupId, chapterInfo));
+                }
+            }
+        }
+        groups = [];
+        for(g = 0; g < groupIds.length; g = g + 1) {
+            groups.push(buildChapterGroups({
+                "title": cubariGroupName(series, groupIds[g]),
+                "elements": groupElements[groupIds[g]]
+            }));
+        }
+        description = "";
+        if(series["description"] != null) {
+            description = parseString(series["description"]);
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": cubariTitle(series),
+            "cover": cubariCover(series),
+            "description": description,
+            "tags": [],
+            "status": statusUndefined(),
+            "alternativeTitles": [],
+            "authors": cubariPeople(series, "author"),
+            "artists": cubariPeople(series, "artist"),
+            "url": cubariBaseUrl() + "/read/" + uid + "/",
+            "groups": groups
+        });
     }
-    uid = cubariUidFromLink(queryText);
-    if(uid == "") {
-        throwSourceError("unsupported", "paste a gist, imgur, reddit, imgchest, catbox, MangaDex, WeebCentral or cubari.moe link");
+
+    override function getPages(uid, data) {
+        uidParts = uid.split("/");
+        series = cubariSeries(uidParts[0] + "/" + uidParts[1]);
+        chapterInfo = series["chapters"][uidParts[2]];
+        if(chapterInfo == null) {
+            throwSourceError("notFound", "this chapter is no longer on Cubari");
+        }
+        pageSource = chapterInfo["groups"][uidParts[3]];
+        if(pageSource == null) {
+            throwSourceError("notFound", "this chapter is no longer on Cubari");
+        }
+        pageEntries = pageSource;
+        if(parseString(pageSource).startsWith("/")) {
+            pageEntries = cubariGetJson(parseString(pageSource), "chapter " + uid);
+        }
+        pageLinks = [];
+        for(p = 0; p < pageEntries.length; p = p + 1) {
+            pageUrl = cubariPageUrl(pageEntries[p]);
+            if(pageUrl != "") {
+                pageLinks.push(pageUrl);
+            }
+        }
+        if(pageLinks.isEmpty) {
+            throwSourceError("notFound", "Cubari returned no pages for this chapter");
+        }
+        return buildPages({
+            "uid": uid,
+            "value": pageLinks
+        });
     }
-    series = cubariSeries(uid);
-    return [buildGallery({
-        "uid": uid,
-        "title": cubariTitle(series),
-        "cover": cubariCover(series),
-        "data": {}
-    })];
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "Referer": cubariBaseUrl() + "/"
+        };
+    }
 }
 
 function cubariTitle(series) {
@@ -224,58 +315,6 @@ function cubariGroupName(series, groupId) {
     return "Chapters";
 }
 
-function getConcrete(uid, data) {
-    series = cubariSeries(uid);
-    chapterMap = series["chapters"];
-    groupIds = [];
-    groupElements = {};
-    if(chapterMap != null) {
-        chapterKeys = cubariSortedKeys(chapterMap);
-        for(k = 0; k < chapterKeys.length; k = k + 1) {
-            chapterKey = chapterKeys[k];
-            chapterInfo = chapterMap[chapterKey];
-            chapterGroups = chapterInfo["groups"];
-            if(chapterGroups == null) {
-                continue;
-            }
-            chapterGroupIds = cubariMapKeys(chapterGroups);
-            for(cg = 0; cg < chapterGroupIds.length; cg = cg + 1) {
-                groupId = chapterGroupIds[cg];
-                if(groupIds.contains(groupId) == false) {
-                    groupIds.push(groupId);
-                    groupElements[groupId] = [];
-                }
-                groupChapters = groupElements[groupId];
-                groupChapters.push(cubariChapter(uid, chapterKey, groupId, chapterInfo));
-            }
-        }
-    }
-    groups = [];
-    for(g = 0; g < groupIds.length; g = g + 1) {
-        groups.push(buildChapterGroups({
-            "title": cubariGroupName(series, groupIds[g]),
-            "elements": groupElements[groupIds[g]]
-        }));
-    }
-    description = "";
-    if(series["description"] != null) {
-        description = parseString(series["description"]);
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": cubariTitle(series),
-        "cover": cubariCover(series),
-        "description": description,
-        "tags": [],
-        "status": statusUndefined(),
-        "alternativeTitles": [],
-        "authors": cubariPeople(series, "author"),
-        "artists": cubariPeople(series, "artist"),
-        "url": cubariBaseUrl() + "/read/" + uid + "/",
-        "groups": groups
-    });
-}
-
 function cubariChapter(uid, chapterKey, groupId, chapterInfo) {
     chapterTitle = "Chapter " + chapterKey;
     if(chapterInfo["title"] != null) {
@@ -316,41 +355,4 @@ function cubariPageUrl(pageEntry) {
         return "";
     }
     return parseString(pageEntry);
-}
-
-function getPages(uid, data) {
-    uidParts = uid.split("/");
-    series = cubariSeries(uidParts[0] + "/" + uidParts[1]);
-    chapterInfo = series["chapters"][uidParts[2]];
-    if(chapterInfo == null) {
-        throwSourceError("notFound", "this chapter is no longer on Cubari");
-    }
-    pageSource = chapterInfo["groups"][uidParts[3]];
-    if(pageSource == null) {
-        throwSourceError("notFound", "this chapter is no longer on Cubari");
-    }
-    pageEntries = pageSource;
-    if(parseString(pageSource).startsWith("/")) {
-        pageEntries = cubariGetJson(parseString(pageSource), "chapter " + uid);
-    }
-    pageLinks = [];
-    for(p = 0; p < pageEntries.length; p = p + 1) {
-        pageUrl = cubariPageUrl(pageEntries[p]);
-        if(pageUrl != "") {
-            pageLinks.push(pageUrl);
-        }
-    }
-    if(pageLinks.isEmpty) {
-        throwSourceError("notFound", "Cubari returned no pages for this chapter");
-    }
-    return buildPages({
-        "uid": uid,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "Referer": cubariBaseUrl() + "/"
-    };
 }
