@@ -518,26 +518,125 @@ function sitePageGallery(categoryPath, categoryPage) {
     return galleryItems(orderedItems);
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    galleryPage = page;
-    if (galleryPage == null || galleryPage < 1) {
-        galleryPage = 1;
+class Extension extends AnimeSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        galleryPage = page;
+        if (galleryPage == null || galleryPage < 1) {
+            galleryPage = 1;
+        }
+        galleryQuery = "";
+        if (query != null) {
+            galleryQuery = parseString(query).trim();
+        }
+        if (galleryQuery != "") {
+            return searchGallery(galleryPage, galleryQuery);
+        }
+        galleryCategory = selectedCategoryPath(filters);
+        if (galleryCategory != "") {
+            return sitePageGallery(galleryCategory, galleryPage);
+        }
+        if (feed == "ongoing") {
+            return sitePageGallery("ongoing", galleryPage);
+        }
+        return latestGallery(galleryPage);
     }
-    galleryQuery = "";
-    if (query != null) {
-        galleryQuery = parseString(query).trim();
+
+    override function getConcrete(uid, data) {
+        concreteId = parseString(uid).trim();
+        concreteData = data;
+        if (concreteData == null) {
+            concreteData = {};
+        }
+        if (isDigitsOnly(concreteId) == false) {
+            throwSourceError("notFound", concreteId + " is not an AnimeVost title");
+        }
+        detailsLabel = "title " + concreteId;
+        detailsResponse = apiPost("info", {"id": concreteId}, detailsLabel);
+        failOnBadStatus(detailsResponse, detailsLabel, false);
+        detailsJson = decodeJsonBody(detailsResponse["body"], detailsLabel);
+        detailsItems = detailsJson["data"];
+        if (detailsItems == null || detailsItems.isEmpty) {
+            throwSourceError("notFound", detailsLabel + " is no longer on AnimeVost");
+        }
+        details = detailsItems[0];
+
+        fullName = cleanTitleText(details["title"]);
+        concreteName = russianTitle(fullName);
+        if (concreteName == "") {
+            concreteName = concreteData["title"];
+        }
+        if (concreteName == null || concreteName == "") {
+            concreteName = concreteId;
+        }
+        concreteAlternatives = [];
+        concreteOriginal = originalTitle(fullName);
+        if (concreteOriginal != "") {
+            concreteAlternatives.push(concreteOriginal);
+        }
+        concreteCover = absoluteUrl(details["urlImagePreview"]);
+        if (concreteCover == "" && concreteData["cover"] != null) {
+            concreteCover = concreteData["cover"];
+        }
+        concreteDirectors = [];
+        directorName = cleanTitleText(details["director"]);
+        if (directorName != "") {
+            concreteDirectors.push(directorName);
+        }
+        concreteTags = genreList(details["genre"]);
+        concreteKind = cleanTitleText(details["type"]);
+        if (concreteKind != "" && concreteTags.contains(concreteKind) == false) {
+            concreteTags.push(concreteKind);
+        }
+
+        concreteVideos = buildEpisodes(concreteId, readPlaylist(concreteId));
+        concreteGroups = [];
+        if (concreteVideos.isEmpty == false) {
+            concreteGroups.push(buildAnimeVideoGroup({
+                "title": studioLabel(),
+                "videos": concreteVideos
+            }));
+        }
+
+        return buildConcrete({
+            "uid": concreteId,
+            "cover": concreteCover,
+            "title": concreteName,
+            "alternativeTitles": concreteAlternatives,
+            "description": plainDescription(details["description"]),
+            "tags": concreteTags,
+            "status": counterStatus(episodeCounter(fullName)),
+            "groups": concreteGroups,
+            "authors": concreteDirectors,
+            "year": leadingNumber(details["year"]),
+            "rating": averageRating(details),
+            "url": siteOrigin() + "/index.php?newsid=" + concreteId
+        });
     }
-    if (galleryQuery != "") {
-        return searchGallery(galleryPage, galleryQuery);
+
+    function getVideoSources(uid, src, data) {
+        sourceData = data;
+        if (sourceData == null) {
+            sourceData = {};
+        }
+        hdLink = absoluteUrl(sourceData["hd"]);
+        sdLink = absoluteUrl(sourceData["std"]);
+        if (hdLink == "" && sdLink == "") {
+            hdLink = absoluteUrl(src);
+        }
+        videoSources = [];
+        if (hdLink != "" && sdLink != "" && hdLink != sdLink) {
+            if (fileIsServed(hdLink) == false) {
+                hdLink = "";
+            }
+        }
+        if (hdLink != "") {
+            videoSources.push(mp4Source(hdLink, "720p"));
+        }
+        if (sdLink != "" && sdLink != hdLink) {
+            videoSources.push(mp4Source(sdLink, "480p"));
+        }
+        return videoSources;
     }
-    galleryCategory = selectedCategoryPath(filters);
-    if (galleryCategory != "") {
-        return sitePageGallery(galleryCategory, galleryPage);
-    }
-    if (feed == "ongoing") {
-        return sitePageGallery("ongoing", galleryPage);
-    }
-    return latestGallery(galleryPage);
 }
 
 function videoFileKey(videoLink) {
@@ -633,78 +732,6 @@ function buildEpisodes(episodeTitleId, playlistEntries) {
     return episodeVideos;
 }
 
-function getConcrete(uid, data) {
-    concreteId = parseString(uid).trim();
-    concreteData = data;
-    if (concreteData == null) {
-        concreteData = {};
-    }
-    if (isDigitsOnly(concreteId) == false) {
-        throwSourceError("notFound", concreteId + " is not an AnimeVost title");
-    }
-    detailsLabel = "title " + concreteId;
-    detailsResponse = apiPost("info", {"id": concreteId}, detailsLabel);
-    failOnBadStatus(detailsResponse, detailsLabel, false);
-    detailsJson = decodeJsonBody(detailsResponse["body"], detailsLabel);
-    detailsItems = detailsJson["data"];
-    if (detailsItems == null || detailsItems.isEmpty) {
-        throwSourceError("notFound", detailsLabel + " is no longer on AnimeVost");
-    }
-    details = detailsItems[0];
-
-    fullName = cleanTitleText(details["title"]);
-    concreteName = russianTitle(fullName);
-    if (concreteName == "") {
-        concreteName = concreteData["title"];
-    }
-    if (concreteName == null || concreteName == "") {
-        concreteName = concreteId;
-    }
-    concreteAlternatives = [];
-    concreteOriginal = originalTitle(fullName);
-    if (concreteOriginal != "") {
-        concreteAlternatives.push(concreteOriginal);
-    }
-    concreteCover = absoluteUrl(details["urlImagePreview"]);
-    if (concreteCover == "" && concreteData["cover"] != null) {
-        concreteCover = concreteData["cover"];
-    }
-    concreteDirectors = [];
-    directorName = cleanTitleText(details["director"]);
-    if (directorName != "") {
-        concreteDirectors.push(directorName);
-    }
-    concreteTags = genreList(details["genre"]);
-    concreteKind = cleanTitleText(details["type"]);
-    if (concreteKind != "" && concreteTags.contains(concreteKind) == false) {
-        concreteTags.push(concreteKind);
-    }
-
-    concreteVideos = buildEpisodes(concreteId, readPlaylist(concreteId));
-    concreteGroups = [];
-    if (concreteVideos.isEmpty == false) {
-        concreteGroups.push(buildAnimeVideoGroup({
-            "title": studioLabel(),
-            "videos": concreteVideos
-        }));
-    }
-
-    return buildConcrete({
-        "uid": concreteId,
-        "cover": concreteCover,
-        "title": concreteName,
-        "alternativeTitles": concreteAlternatives,
-        "description": plainDescription(details["description"]),
-        "tags": concreteTags,
-        "status": counterStatus(episodeCounter(fullName)),
-        "groups": concreteGroups,
-        "authors": concreteDirectors,
-        "year": leadingNumber(details["year"]),
-        "rating": averageRating(details),
-        "url": siteOrigin() + "/index.php?newsid=" + concreteId
-    });
-}
-
 function mp4Source(mp4Link, mp4Quality) {
     return {
         "url": mp4Link,
@@ -734,29 +761,4 @@ function fileIsServed(probedLink) {
     }
     probeStatus = probeResponse["statusCode"];
     return probeStatus == 200 || probeStatus == 206;
-}
-
-function getVideoSources(uid, src, data) {
-    sourceData = data;
-    if (sourceData == null) {
-        sourceData = {};
-    }
-    hdLink = absoluteUrl(sourceData["hd"]);
-    sdLink = absoluteUrl(sourceData["std"]);
-    if (hdLink == "" && sdLink == "") {
-        hdLink = absoluteUrl(src);
-    }
-    videoSources = [];
-    if (hdLink != "" && sdLink != "" && hdLink != sdLink) {
-        if (fileIsServed(hdLink) == false) {
-            hdLink = "";
-        }
-    }
-    if (hdLink != "") {
-        videoSources.push(mp4Source(hdLink, "720p"));
-    }
-    if (sdLink != "" && sdLink != hdLink) {
-        videoSources.push(mp4Source(sdLink, "480p"));
-    }
-    return videoSources;
 }
