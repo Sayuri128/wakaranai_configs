@@ -2845,9 +2845,9 @@
     {
       "category": "manga",
       "path": "manga/king_of_shojo",
-      "revision": "96229dc4360e2508",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "e08e43bfb3274d1d",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Kingofshojo",
         "uid": "5d85fac7-0a77-402d-ad17-ef7b0be6eb0c",
@@ -2855,9 +2855,9 @@
         "type": 0,
         "nsfw": false,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -7541,9 +7541,9 @@
     {
       "category": "manga",
       "path": "manga/sushiscan",
-      "revision": "c171cd793fc5ae4a",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "ad9e72ebdaf7c8bd",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Sushiscan",
         "uid": "ba666e26-4d84-4616-9325-6453767bd99e",
@@ -7551,9 +7551,9 @@
         "type": 0,
         "nsfw": false,
         "language": "Français",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
