@@ -64,8 +64,8 @@ void main() {
   });
 
   group('config', () {
-    test('declares a multi-instance api 2 video extension with feeds and settings', () {
-      expect(config.apiVersion, 2);
+    test('declares a multi-instance api 3 video extension with feeds and settings', () {
+      expect(config.apiVersion, 3);
       expect(config.multiInstance, isTrue);
       expect(config.feeds.map((feed) => feed.id), ['all', 'latest', 'resume', 'nextup', 'favorites']);
       final keys = config.preferences.map((preference) => preference.key);

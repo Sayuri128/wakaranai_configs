@@ -465,52 +465,158 @@ function applySort(sortParams, sortFilters, sortFallback) {
     return sortParams;
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    gallerySize = galleryPageSize(pageSize);
-    galleryPage = page;
-    if (galleryPage < 1) {
-        galleryPage = 1;
-    }
-    galleryStart = gallerySize * (galleryPage - 1);
-    searchText = "";
-    if (query != null) {
-        searchText = query.trim();
-    }
-    userId = currentUserId();
-    libraryId = selectedLibraryId(userId);
-    serverUrl = jellyfinServerUrl();
-
-    if (searchText == "" && feed == "resume") {
-        resumeParams = {"MediaTypes": "Video", "StartIndex": galleryStart, "Limit": gallerySize, "Fields": listFields(), "EnableImageTypes": "Primary", "ImageTypeLimit": "1"};
-        if (libraryId != null) {
-            resumeParams["ParentId"] = libraryId;
+class Extension extends AnimeSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        gallerySize = galleryPageSize(pageSize);
+        galleryPage = page;
+        if (galleryPage < 1) {
+            galleryPage = 1;
         }
-        resumeItems = jellyfinGet("/Users/" + userId + "/Items/Resume", resumeParams, "continue watching")["Items"];
-        return galleryItemsFrom(serverUrl, resumeItems);
-    }
-    if (searchText == "" && feed == "nextup") {
-        nextUpParams = {"userId": userId, "StartIndex": galleryStart, "Limit": gallerySize, "Fields": listFields(), "EnableImageTypes": "Primary", "ImageTypeLimit": "1"};
-        if (libraryId != null) {
-            nextUpParams["ParentId"] = libraryId;
+        galleryStart = gallerySize * (galleryPage - 1);
+        searchText = "";
+        if (query != null) {
+            searchText = query.trim();
         }
-        nextUpItems = jellyfinGet("/Shows/NextUp", nextUpParams, "next up")["Items"];
-        return galleryItemsFrom(serverUrl, nextUpItems);
+        userId = currentUserId();
+        libraryId = selectedLibraryId(userId);
+        serverUrl = jellyfinServerUrl();
+
+        if (searchText == "" && feed == "resume") {
+            resumeParams = {"MediaTypes": "Video", "StartIndex": galleryStart, "Limit": gallerySize, "Fields": listFields(), "EnableImageTypes": "Primary", "ImageTypeLimit": "1"};
+            if (libraryId != null) {
+                resumeParams["ParentId"] = libraryId;
+            }
+            resumeItems = jellyfinGet("/Users/" + userId + "/Items/Resume", resumeParams, "continue watching")["Items"];
+            return galleryItemsFrom(serverUrl, resumeItems);
+        }
+        if (searchText == "" && feed == "nextup") {
+            nextUpParams = {"userId": userId, "StartIndex": galleryStart, "Limit": gallerySize, "Fields": listFields(), "EnableImageTypes": "Primary", "ImageTypeLimit": "1"};
+            if (libraryId != null) {
+                nextUpParams["ParentId"] = libraryId;
+            }
+            nextUpItems = jellyfinGet("/Shows/NextUp", nextUpParams, "next up")["Items"];
+            return galleryItemsFrom(serverUrl, nextUpItems);
+        }
+
+        itemParams = titleListParams(filters, galleryStart, gallerySize, libraryId);
+        if (searchText != "") {
+            itemParams["SearchTerm"] = searchText;
+        } else if (feed == "latest") {
+            itemParams["SortBy"] = "DateLastContentAdded,DateCreated";
+            itemParams["SortOrder"] = "Descending";
+        } else {
+            itemParams = applySort(itemParams, filters, "SortName");
+        }
+        if (searchText == "" && feed == "favorites") {
+            itemParams["Filters"] = "IsFavorite";
+        }
+        listedItems = jellyfinGet("/Users/" + userId + "/Items", itemParams, "library")["Items"];
+        return galleryItemsFrom(serverUrl, listedItems);
     }
 
-    itemParams = titleListParams(filters, galleryStart, gallerySize, libraryId);
-    if (searchText != "") {
-        itemParams["SearchTerm"] = searchText;
-    } else if (feed == "latest") {
-        itemParams["SortBy"] = "DateLastContentAdded,DateCreated";
-        itemParams["SortOrder"] = "Descending";
-    } else {
-        itemParams = applySort(itemParams, filters, "SortName");
+    override function getConcrete(uid, data) {
+        serverUrl = jellyfinServerUrl();
+        userId = currentUserId();
+        concreteItem = fetchItem(userId, uid, "title details");
+        if (concreteItem["Type"] == "Episode" && concreteItem["SeriesId"] != null) {
+            concreteItem = fetchItem(userId, concreteItem["SeriesId"], "series details");
+        }
+        concreteId = concreteItem["Id"];
+        concreteGroups = [];
+        if (concreteItem["Type"] == "Series") {
+            concreteGroups = seasonGroups(serverUrl, userId, concreteId);
+        } else if (concreteItem["MediaType"] == "Video" || concreteItem["Type"] == "Movie") {
+            concreteGroups = [buildAnimeVideoGroup({"title": "Movie", "videos": [movieVideo(serverUrl, concreteItem)]})];
+        } else {
+            throwSourceError("unsupported", "Jellyfin item " + concreteItem["Name"] + " is a " + parseString(concreteItem["Type"]) + ", not a movie or a show");
+        }
+        concreteDescription = concreteItem["Overview"];
+        if (concreteDescription == null) {
+            concreteDescription = "";
+        }
+        return buildConcrete({
+            "uid": uid,
+            "cover": imageUrl(serverUrl, concreteId, primaryTagOf(concreteItem)),
+            "title": concreteItem["Name"],
+            "description": concreteDescription,
+            "tags": itemGenres(concreteItem),
+            "status": itemStatusOf(concreteItem),
+            "alternativeTitles": alternativeNames(concreteItem),
+            "authors": studioNames(concreteItem),
+            "artists": peopleOfKind(concreteItem, ["Director"]),
+            "year": concreteItem["ProductionYear"],
+            "rating": concreteItem["CommunityRating"],
+            "url": detailsUrl(serverUrl, concreteId),
+            "groups": concreteGroups
+        });
     }
-    if (searchText == "" && feed == "favorites") {
-        itemParams["Filters"] = "IsFavorite";
+
+    function getVideoSources(uid, src, data) {
+        session = jellyfinSession();
+        serverUrl = session["server"];
+        videoItem = fetchItem(session["userId"], uid, "video details");
+        mediaSources = videoItem["MediaSources"];
+        if (mediaSources == null || mediaSources.isEmpty) {
+            throwSourceError("unsupported", "Jellyfin has no playable file for " + videoItem["Name"]);
+        }
+        mediaSource = mediaSources[0];
+        videoStreams = streamsOfType(mediaSource, "Video");
+        audioStreams = streamsOfType(mediaSource, "Audio");
+        defaultAudioIndex = defaultAudioIndexOf(mediaSource, audioStreams);
+        orderedAudio = defaultAudioFirst(audioStreams, defaultAudioIndex);
+        subtitles = subtitleTracks(serverUrl, uid, mediaSource, session["token"]);
+        markers = skipMarkers(uid);
+        maxBitrate = maxBitrateSetting();
+        sources = [];
+
+        firstVideo = null;
+        if (videoStreams.isNotEmpty) {
+            firstVideo = videoStreams[0];
+        }
+        firstAudio = null;
+        if (orderedAudio.isNotEmpty) {
+            firstAudio = orderedAudio[0];
+        }
+        if (preferenceText("playback") != "hls" && directPlayable(mediaSource, firstVideo, firstAudio, maxBitrate)) {
+            directAudioLabel = null;
+            if (firstAudio != null) {
+                directAudioLabel = streamLabel(firstAudio, audioFallbackLabel(orderedAudio, 0));
+            }
+            directContainer = playableContainer(mediaSource);
+            sources.push({
+                "url": directUrl(serverUrl, uid, mediaSource, session, directContainer),
+                "quality": "Original",
+                "format": directFormat(directContainer),
+                "subtitles": subtitles,
+                "skip": markers,
+                "audioLabel": directAudioLabel,
+                "preferForDownload": true
+            });
+        }
+
+        if (orderedAudio.isEmpty) {
+            sources.push({
+                "url": hlsUrl(serverUrl, uid, mediaSource, session, null, maxBitrate),
+                "quality": qualityLabel(maxBitrate),
+                "format": "hls",
+                "subtitles": subtitles,
+                "skip": markers
+            });
+            return sources;
+        }
+        for (ao = 0; ao < orderedAudio.length; ao = ao + 1) {
+            audioStream = orderedAudio[ao];
+            sources.push({
+                "url": hlsUrl(serverUrl, uid, mediaSource, session, audioStream["Index"], maxBitrate),
+                "quality": qualityLabel(maxBitrate),
+                "format": "hls",
+                "subtitles": subtitles,
+                "skip": markers,
+                "audioLabel": streamLabel(audioStream, audioFallbackLabel(orderedAudio, ao))
+            });
+        }
+        return sources;
     }
-    listedItems = jellyfinGet("/Users/" + userId + "/Items", itemParams, "library")["Items"];
-    return galleryItemsFrom(serverUrl, listedItems);
 }
 
 function formatPremiere(rawPremiere) {
@@ -659,43 +765,6 @@ function studioNames(studioItem) {
 
 function fetchItem(fetchUserId, fetchItemId, fetchLabel) {
     return jellyfinGet("/Users/" + fetchUserId + "/Items/" + fetchItemId, {}, fetchLabel);
-}
-
-function getConcrete(uid, data) {
-    serverUrl = jellyfinServerUrl();
-    userId = currentUserId();
-    concreteItem = fetchItem(userId, uid, "title details");
-    if (concreteItem["Type"] == "Episode" && concreteItem["SeriesId"] != null) {
-        concreteItem = fetchItem(userId, concreteItem["SeriesId"], "series details");
-    }
-    concreteId = concreteItem["Id"];
-    concreteGroups = [];
-    if (concreteItem["Type"] == "Series") {
-        concreteGroups = seasonGroups(serverUrl, userId, concreteId);
-    } else if (concreteItem["MediaType"] == "Video" || concreteItem["Type"] == "Movie") {
-        concreteGroups = [buildAnimeVideoGroup({"title": "Movie", "videos": [movieVideo(serverUrl, concreteItem)]})];
-    } else {
-        throwSourceError("unsupported", "Jellyfin item " + concreteItem["Name"] + " is a " + parseString(concreteItem["Type"]) + ", not a movie or a show");
-    }
-    concreteDescription = concreteItem["Overview"];
-    if (concreteDescription == null) {
-        concreteDescription = "";
-    }
-    return buildConcrete({
-        "uid": uid,
-        "cover": imageUrl(serverUrl, concreteId, primaryTagOf(concreteItem)),
-        "title": concreteItem["Name"],
-        "description": concreteDescription,
-        "tags": itemGenres(concreteItem),
-        "status": itemStatusOf(concreteItem),
-        "alternativeTitles": alternativeNames(concreteItem),
-        "authors": studioNames(concreteItem),
-        "artists": peopleOfKind(concreteItem, ["Director"]),
-        "year": concreteItem["ProductionYear"],
-        "rating": concreteItem["CommunityRating"],
-        "url": detailsUrl(serverUrl, concreteId),
-        "groups": concreteGroups
-    });
 }
 
 function streamsOfType(typedSource, wantedType) {
@@ -921,71 +990,4 @@ function directFormat(formatContainer) {
         return "mkv";
     }
     return formatContainer;
-}
-
-function getVideoSources(uid, src, data) {
-    session = jellyfinSession();
-    serverUrl = session["server"];
-    videoItem = fetchItem(session["userId"], uid, "video details");
-    mediaSources = videoItem["MediaSources"];
-    if (mediaSources == null || mediaSources.isEmpty) {
-        throwSourceError("unsupported", "Jellyfin has no playable file for " + videoItem["Name"]);
-    }
-    mediaSource = mediaSources[0];
-    videoStreams = streamsOfType(mediaSource, "Video");
-    audioStreams = streamsOfType(mediaSource, "Audio");
-    defaultAudioIndex = defaultAudioIndexOf(mediaSource, audioStreams);
-    orderedAudio = defaultAudioFirst(audioStreams, defaultAudioIndex);
-    subtitles = subtitleTracks(serverUrl, uid, mediaSource, session["token"]);
-    markers = skipMarkers(uid);
-    maxBitrate = maxBitrateSetting();
-    sources = [];
-
-    firstVideo = null;
-    if (videoStreams.isNotEmpty) {
-        firstVideo = videoStreams[0];
-    }
-    firstAudio = null;
-    if (orderedAudio.isNotEmpty) {
-        firstAudio = orderedAudio[0];
-    }
-    if (preferenceText("playback") != "hls" && directPlayable(mediaSource, firstVideo, firstAudio, maxBitrate)) {
-        directAudioLabel = null;
-        if (firstAudio != null) {
-            directAudioLabel = streamLabel(firstAudio, audioFallbackLabel(orderedAudio, 0));
-        }
-        directContainer = playableContainer(mediaSource);
-        sources.push({
-            "url": directUrl(serverUrl, uid, mediaSource, session, directContainer),
-            "quality": "Original",
-            "format": directFormat(directContainer),
-            "subtitles": subtitles,
-            "skip": markers,
-            "audioLabel": directAudioLabel,
-            "preferForDownload": true
-        });
-    }
-
-    if (orderedAudio.isEmpty) {
-        sources.push({
-            "url": hlsUrl(serverUrl, uid, mediaSource, session, null, maxBitrate),
-            "quality": qualityLabel(maxBitrate),
-            "format": "hls",
-            "subtitles": subtitles,
-            "skip": markers
-        });
-        return sources;
-    }
-    for (ao = 0; ao < orderedAudio.length; ao = ao + 1) {
-        audioStream = orderedAudio[ao];
-        sources.push({
-            "url": hlsUrl(serverUrl, uid, mediaSource, session, audioStream["Index"], maxBitrate),
-            "quality": qualityLabel(maxBitrate),
-            "format": "hls",
-            "subtitles": subtitles,
-            "skip": markers,
-            "audioLabel": streamLabel(audioStream, audioFallbackLabel(orderedAudio, ao))
-        });
-    }
-    return sources;
 }
