@@ -6,8 +6,65 @@ import "errors";
 import "novel_models";
 import "../../shared/lib_social_api";
 
-function getGallery(page, query, filters, feed, pageSize) {
-    return libSocialGetSortedGallery(page, query, 3, filters, ranobeLibFeedSort(feed), pageSize);
+class Extension extends NovelSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        return libSocialGetSortedGallery(page, query, 3, filters, ranobeLibFeedSort(feed), pageSize);
+    }
+
+    override function getConcrete(uid, data) {
+        titleData = libSocialGetTitleData(uid);
+        chapterList = libSocialGetChapterList(uid);
+        branchGroups = ranobeLibBranchGroups(chapterList, uid);
+        return libSocialBuildConcrete(uid, titleData, branchGroups, "https://ranobelib.me/ru/book/" + uid);
+    }
+
+    override function getChapterText(uid, data) {
+        parts = uid.split("/");
+        chapterSlug = parts[0];
+        chapterParams = {
+            "number": parts[1],
+            "volume": parts[2]
+        };
+        if(parts.length > 3) {
+            chapterParams["branch_id"] = parts[3];
+        }
+
+        result = httpGet({
+            "url": "https://api.cdnlibs.org/api/manga/" + chapterSlug + "/chapter",
+            "params": chapterParams,
+            "paths": {},
+            "headers": {
+                "Accept": "application/json"
+            },
+            "throughWeb": false
+        });
+
+        chapterData = libSocialDecodeTitleResponse(result, "ranobelib chapter text", chapterSlug)["data"];
+        chapterHtml = ranobeLibChapterHtml(chapterData);
+        if(ranobeLibIsBlank(chapterHtml)) {
+            if(libSocialHasSessionToken(getHeaders()) == false) {
+                throwSourceError("loginRequired", "the source hides this chapter while signed out, sign in (ranobelib chapter text)");
+            }
+            throw "the chapter has no text (ranobelib chapter text)";
+        }
+        return buildNovelChapter({"html": chapterHtml});
+    }
+
+    override function getImageHeaders(uid, data) {
+        sessionHeaders = getHeaders();
+        imageHeaders = {
+            "Accept": "image/avif,image/webp,*/*",
+            "Referer": "https://ranobelib.me/"
+        };
+        if(sessionHeaders["user-agent"] != null) {
+            imageHeaders["user-agent"] = sessionHeaders["user-agent"];
+        }
+        return imageHeaders;
+    }
+
+    override function passProtector(body, headers, cookies) {
+        libSocialPassProtector(body, headers, cookies, 3, "https://ranobelib.me");
+    }
 }
 
 function ranobeLibFeedSort(feedId) {
@@ -21,13 +78,6 @@ function ranobeLibFeedSort(feedId) {
         return "created_at";
     }
     return "";
-}
-
-function getConcrete(uid, data) {
-    titleData = libSocialGetTitleData(uid);
-    chapterList = libSocialGetChapterList(uid);
-    branchGroups = ranobeLibBranchGroups(chapterList, uid);
-    return libSocialBuildConcrete(uid, titleData, branchGroups, "https://ranobelib.me/ru/book/" + uid);
 }
 
 function ranobeLibBranchGroups(chapterList, titleUid) {
@@ -188,38 +238,6 @@ function ranobeLibChapter(chapter, branch, titleUid) {
             "branchId": branchId
         }
     });
-}
-
-function getChapterText(uid, data) {
-    parts = uid.split("/");
-    chapterSlug = parts[0];
-    chapterParams = {
-        "number": parts[1],
-        "volume": parts[2]
-    };
-    if(parts.length > 3) {
-        chapterParams["branch_id"] = parts[3];
-    }
-
-    result = httpGet({
-        "url": "https://api.cdnlibs.org/api/manga/" + chapterSlug + "/chapter",
-        "params": chapterParams,
-        "paths": {},
-        "headers": {
-            "Accept": "application/json"
-        },
-        "throughWeb": false
-    });
-
-    chapterData = libSocialDecodeTitleResponse(result, "ranobelib chapter text", chapterSlug)["data"];
-    chapterHtml = ranobeLibChapterHtml(chapterData);
-    if(ranobeLibIsBlank(chapterHtml)) {
-        if(libSocialHasSessionToken(getHeaders()) == false) {
-            throwSourceError("loginRequired", "the source hides this chapter while signed out, sign in (ranobelib chapter text)");
-        }
-        throw "the chapter has no text (ranobelib chapter text)";
-    }
-    return buildNovelChapter({"html": chapterHtml});
 }
 
 function ranobeLibIsBlank(markup) {
@@ -468,24 +486,4 @@ function ranobeLibEscapeText(rawText) {
 
 function ranobeLibEscapeAttribute(rawValue) {
     return ranobeLibEscapeText(rawValue).replaceAll("'", "&#39;");
-}
-
-function getImageHeaders(uid, data) {
-    sessionHeaders = getHeaders();
-    imageHeaders = {
-        "Accept": "image/avif,image/webp,*/*",
-        "Referer": "https://ranobelib.me/"
-    };
-    if(sessionHeaders["user-agent"] != null) {
-        imageHeaders["user-agent"] = sessionHeaders["user-agent"];
-    }
-    return imageHeaders;
-}
-
-function passProtector(body, headers, cookies) {
-    libSocialPassProtector(body, headers, cookies, 3, "https://ranobelib.me");
-}
-
-function passWebBrowserInterceptorController(controller) {
-    registerInterceptorController(controller);
 }
