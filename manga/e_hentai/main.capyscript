@@ -198,16 +198,126 @@ function ehListItems(body) {
     return items;
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    searchParams = ehSearchParams(query, filters);
-    hasQuery = query != null && parseString(query).trim() != "";
-    if(feed == "popular" && hasQuery == false) {
-        if(page > 1) {
-            return [];
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        searchParams = ehSearchParams(query, filters);
+        hasQuery = query != null && parseString(query).trim() != "";
+        if(feed == "popular" && hasQuery == false) {
+            if(page > 1) {
+                return [];
+            }
+            return ehListItems(ehGet(ehBaseUrl() + "/popular", {}, "e-hentai popular"));
         }
-        return ehListItems(ehGet(ehBaseUrl() + "/popular", {}, "e-hentai popular"));
+        return ehListItems(ehListPage(searchParams, page));
     }
-    return ehListItems(ehListPage(searchParams, page));
+
+    override function getConcrete(uid, data) {
+        gallery = ehMetadata(uid);
+        fileCount = parseInt(parseString(gallery["filecount"]));
+        chapters = [];
+        blockSize = ehPagesPerChapter();
+        blockCount = 0;
+        for(counted = 0; counted < fileCount; counted = counted + blockSize) {
+            blockCount = blockCount + 1;
+        }
+        postedTime = parseString(parseInt(parseString(gallery["posted"])) * 1000);
+        for(b = 0; b < blockCount; b = b + 1) {
+            firstPage = b * blockSize + 1;
+            lastPage = (b + 1) * blockSize;
+            if(lastPage > fileCount) {
+                lastPage = fileCount;
+            }
+            chapterTitle = "Pages " + parseString(firstPage) + "–" + parseString(lastPage);
+            if(blockCount == 1) {
+                chapterTitle = "Gallery";
+            }
+            chapters.push(buildChapter({
+                "uid": uid + "/" + parseString(b),
+                "title": chapterTitle,
+                "timestamp": postedTime,
+                "data": {},
+                "number": b + 1
+            }));
+        }
+        tags = [parseString(gallery["category"])];
+        authors = [];
+        rawTags = gallery["tags"];
+        if(rawTags != null) {
+            for(t = 0; t < rawTags.length; t = t + 1) {
+                tagText = parseString(rawTags[t]);
+                if(tagText.startsWith("artist:")) {
+                    authors.push(tagText.substring(7));
+                }
+                tags.push(tagText);
+            }
+        }
+        alternativeTitles = [];
+        if(gallery["title_jpn"] != null && gallery["title_jpn"] != "") {
+            alternativeTitles.push(ehDecode(gallery["title_jpn"]));
+        }
+        groups = [];
+        if(chapters.length > 0) {
+            groups.push(buildChapterGroups({
+                "title": parseString(fileCount) + " pages",
+                "elements": chapters
+            }));
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": ehDecode(gallery["title"]),
+            "cover": gallery["thumb"],
+            "description": "Uploaded by " + parseString(gallery["uploader"]),
+            "tags": tags,
+            "status": statusReleased(),
+            "alternativeTitles": alternativeTitles,
+            "authors": authors,
+            "rating": parseDouble(parseString(gallery["rating"])),
+            "url": ehBaseUrl() + "/g/" + uid + "/",
+            "groups": groups
+        });
+    }
+
+    override function getPages(uid, data) {
+        uidParts = uid.split("/");
+        galleryUrl = ehBaseUrl() + "/g/" + uidParts[0] + "/" + uidParts[1] + "/";
+        thumbParams = {};
+        if(uidParts[2] != "0") {
+            thumbParams["p"] = uidParts[2];
+        }
+        galleryBody = ehGet(galleryUrl, thumbParams, "e-hentai gallery");
+        viewerLinks = [];
+        pieces = galleryBody.split('href="' + ehBaseUrl() + "/s/");
+        for(p = 1; p < pieces.length; p = p + 1) {
+            viewerPath = pieces[p].split('"')[0];
+            viewerUrl = ehBaseUrl() + "/s/" + viewerPath;
+            if(viewerLinks.contains(viewerUrl) == false) {
+                viewerLinks.push(viewerUrl);
+            }
+        }
+        if(viewerLinks.isEmpty) {
+            throwSourceError("notFound", "E-Hentai shows no pages here");
+        }
+        pageLinks = [];
+        for(v = 0; v < viewerLinks.length; v = v + 1) {
+            viewerBody = ehGet(viewerLinks[v], {}, "e-hentai page");
+            imageMarker = '<img id="img" src="';
+            imageAt = viewerBody.indexOf(imageMarker);
+            if(imageAt >= 0) {
+                pageLinks.push(ehDecode(viewerBody.substring(imageAt + imageMarker.length).split('"')[0]));
+            }
+        }
+        return buildPages({
+            "uid": uid,
+            "value": pageLinks
+        });
+    }
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "User-Agent": ehUserAgent(),
+            "Referer": ehBaseUrl() + "/"
+        };
+    }
 }
 
 function ehMetadata(uid) {
@@ -236,112 +346,4 @@ function ehMetadata(uid) {
 
 function ehDecode(text) {
     return parseString(text).replaceAll("&#039;", "'").replaceAll("&quot;", '"').replaceAll("&amp;", "&").replaceAll("&lt;", "<").replaceAll("&gt;", ">");
-}
-
-function getConcrete(uid, data) {
-    gallery = ehMetadata(uid);
-    fileCount = parseInt(parseString(gallery["filecount"]));
-    chapters = [];
-    blockSize = ehPagesPerChapter();
-    blockCount = 0;
-    for(counted = 0; counted < fileCount; counted = counted + blockSize) {
-        blockCount = blockCount + 1;
-    }
-    postedTime = parseString(parseInt(parseString(gallery["posted"])) * 1000);
-    for(b = 0; b < blockCount; b = b + 1) {
-        firstPage = b * blockSize + 1;
-        lastPage = (b + 1) * blockSize;
-        if(lastPage > fileCount) {
-            lastPage = fileCount;
-        }
-        chapterTitle = "Pages " + parseString(firstPage) + "–" + parseString(lastPage);
-        if(blockCount == 1) {
-            chapterTitle = "Gallery";
-        }
-        chapters.push(buildChapter({
-            "uid": uid + "/" + parseString(b),
-            "title": chapterTitle,
-            "timestamp": postedTime,
-            "data": {},
-            "number": b + 1
-        }));
-    }
-    tags = [parseString(gallery["category"])];
-    authors = [];
-    rawTags = gallery["tags"];
-    if(rawTags != null) {
-        for(t = 0; t < rawTags.length; t = t + 1) {
-            tagText = parseString(rawTags[t]);
-            if(tagText.startsWith("artist:")) {
-                authors.push(tagText.substring(7));
-            }
-            tags.push(tagText);
-        }
-    }
-    alternativeTitles = [];
-    if(gallery["title_jpn"] != null && gallery["title_jpn"] != "") {
-        alternativeTitles.push(ehDecode(gallery["title_jpn"]));
-    }
-    groups = [];
-    if(chapters.length > 0) {
-        groups.push(buildChapterGroups({
-            "title": parseString(fileCount) + " pages",
-            "elements": chapters
-        }));
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": ehDecode(gallery["title"]),
-        "cover": gallery["thumb"],
-        "description": "Uploaded by " + parseString(gallery["uploader"]),
-        "tags": tags,
-        "status": statusReleased(),
-        "alternativeTitles": alternativeTitles,
-        "authors": authors,
-        "rating": parseDouble(parseString(gallery["rating"])),
-        "url": ehBaseUrl() + "/g/" + uid + "/",
-        "groups": groups
-    });
-}
-
-function getPages(uid, data) {
-    uidParts = uid.split("/");
-    galleryUrl = ehBaseUrl() + "/g/" + uidParts[0] + "/" + uidParts[1] + "/";
-    thumbParams = {};
-    if(uidParts[2] != "0") {
-        thumbParams["p"] = uidParts[2];
-    }
-    galleryBody = ehGet(galleryUrl, thumbParams, "e-hentai gallery");
-    viewerLinks = [];
-    pieces = galleryBody.split('href="' + ehBaseUrl() + "/s/");
-    for(p = 1; p < pieces.length; p = p + 1) {
-        viewerPath = pieces[p].split('"')[0];
-        viewerUrl = ehBaseUrl() + "/s/" + viewerPath;
-        if(viewerLinks.contains(viewerUrl) == false) {
-            viewerLinks.push(viewerUrl);
-        }
-    }
-    if(viewerLinks.isEmpty) {
-        throwSourceError("notFound", "E-Hentai shows no pages here");
-    }
-    pageLinks = [];
-    for(v = 0; v < viewerLinks.length; v = v + 1) {
-        viewerBody = ehGet(viewerLinks[v], {}, "e-hentai page");
-        imageMarker = '<img id="img" src="';
-        imageAt = viewerBody.indexOf(imageMarker);
-        if(imageAt >= 0) {
-            pageLinks.push(ehDecode(viewerBody.substring(imageAt + imageMarker.length).split('"')[0]));
-        }
-    }
-    return buildPages({
-        "uid": uid,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "User-Agent": ehUserAgent(),
-        "Referer": ehBaseUrl() + "/"
-    };
 }
