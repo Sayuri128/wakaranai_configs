@@ -157,23 +157,137 @@ function selectedSection(galleryFilters) {
     return "films";
 }
 
-function getGallery(page, query, filters) {
-    searchText = "";
-    if (query != null) {
-        searchText = query.trim();
+class Extension extends AnimeSource {
+    override function getGallery(page, query, filters) {
+        searchText = "";
+        if (query != null) {
+            searchText = query.trim();
+        }
+        if (searchText != "") {
+            return searchGallery(page, searchText);
+        }
+        listUrl = uaflixBaseUrl() + "/" + selectedSection(filters) + "/";
+        if (page > 1) {
+            listUrl = listUrl + "page/" + parseString(page) + "/";
+        }
+        listBody = fetchSitePage(listUrl, {}, "gallery page " + parseString(page), true);
+        if (listBody == null) {
+            return [];
+        }
+        return parseListing(createHTMLParser(listBody));
     }
-    if (searchText != "") {
-        return searchGallery(page, searchText);
+
+    override function getConcrete(uid, data) {
+        titlePath = uid;
+        titleUrl = absoluteUrl(titlePath);
+        titleBody = fetchSitePage(titleUrl, {}, titlePath, false);
+        titleDocument = createHTMLParser(titleBody);
+
+        posterImage = titleDocument.querySelector(".fposter2 img");
+        fullName = "";
+        if (posterImage != null) {
+            posterAlt = posterImage.attributes["alt"];
+            if (posterAlt != null) {
+                fullName = posterAlt.trim();
+            }
+        }
+        if (fullName == "") {
+            headingElement = titleDocument.querySelector("#ftitle");
+            if (headingElement != null) {
+                fullName = headingElement.text.split(" дивитись онлайн")[0].trim();
+            }
+        }
+        nameParts = splitTitleParts(fullName);
+        mainTitle = "";
+        otherTitles = [];
+        if (nameParts.isEmpty == false) {
+            mainTitle = nameParts[0];
+            otherTitles = nameParts.sublist(1);
+        }
+        if (mainTitle == "" && data != null) {
+            if (data["title"] != null) {
+                mainTitle = data["title"];
+            }
+        }
+
+        posterUrl = imageSourceOf(posterImage);
+        if (posterUrl == "" && data != null) {
+            if (data["cover"] != null) {
+                posterUrl = data["cover"];
+            }
+        }
+
+        episodeLayout = buildEpisodeGroups(titleDocument, titlePath, mainTitle);
+        titleGroups = episodeLayout["groups"];
+        titleStatus = statusUndefined();
+        if (episodeLayout["movie"] == true) {
+            titleStatus = statusReleased();
+        }
+
+        return buildConcrete({
+            "uid": titlePath,
+            "cover": posterUrl,
+            "title": mainTitle,
+            "alternativeTitles": otherTitles,
+            "description": readDescription(titleDocument),
+            "tags": readGenres(titleDocument),
+            "status": titleStatus,
+            "groups": titleGroups,
+            "authors": readDirectors(titleDocument),
+            "year": readElementText(titleDocument, "#finfo .year"),
+            "rating": readRating(titleDocument),
+            "url": titleUrl
+        });
     }
-    listUrl = uaflixBaseUrl() + "/" + selectedSection(filters) + "/";
-    if (page > 1) {
-        listUrl = listUrl + "page/" + parseString(page) + "/";
+
+    function getVideoSources(uid, src, data) {
+        episodePlayers = [];
+        if (data != null) {
+            if (data["players"] != null) {
+                episodePlayers = data["players"];
+            }
+        }
+        if (episodePlayers.isEmpty) {
+            if (hostOf(absoluteUrl(src)) == hostOf(uaflixBaseUrl())) {
+                episodeBody = fetchSitePage(absoluteUrl(src), {}, uid, false);
+                episodePlayers = readPlayers(createHTMLParser(episodeBody));
+            } else {
+                episodePlayers = [{"label": "", "url": src}];
+            }
+        }
+        episodeDub = "";
+        if (data != null) {
+            if (data["dub"] != null) {
+                episodeDub = data["dub"];
+            }
+        }
+        resolvedSources = [];
+        for (ep = 0; ep < episodePlayers.length; ep = ep + 1) {
+            playerEntry = episodePlayers[ep];
+            playerSources = [];
+            try {
+                playerSources = resolvePlayerjsSources(playerEntry["url"]);
+            } catch (e) {
+                playerSources = [];
+            }
+            playerAudio = episodeDub;
+            if (playerAudio == "" && episodePlayers.length > 1) {
+                playerAudio = audioLabelOf(playerEntry["label"], ep);
+            }
+            for (ps = 0; ps < playerSources.length; ps = ps + 1) {
+                playerSource = playerSources[ps];
+                if (playerAudio != "" && playerSource["audioLabel"] == null) {
+                    playerSource["audioLabel"] = playerAudio;
+                }
+                resolvedSources.push(playerSource);
+            }
+        }
+        return resolvedSources;
     }
-    listBody = fetchSitePage(listUrl, {}, "gallery page " + parseString(page), true);
-    if (listBody == null) {
-        return [];
+
+    override function getImageHeaders(uid) {
+        return {"Referer": "https://uafix.net/"};
     }
-    return parseListing(createHTMLParser(listBody));
 }
 
 function parseListing(listDocument) {
@@ -243,69 +357,6 @@ function searchGallery(searchPage, searchText) {
         foundItems.push(galleryEntry(sitePath(resultHref), resultNameParts[0], imageSourceOf(resultImage), resultFullName));
     }
     return foundItems;
-}
-
-function getConcrete(uid, data) {
-    titlePath = uid;
-    titleUrl = absoluteUrl(titlePath);
-    titleBody = fetchSitePage(titleUrl, {}, titlePath, false);
-    titleDocument = createHTMLParser(titleBody);
-
-    posterImage = titleDocument.querySelector(".fposter2 img");
-    fullName = "";
-    if (posterImage != null) {
-        posterAlt = posterImage.attributes["alt"];
-        if (posterAlt != null) {
-            fullName = posterAlt.trim();
-        }
-    }
-    if (fullName == "") {
-        headingElement = titleDocument.querySelector("#ftitle");
-        if (headingElement != null) {
-            fullName = headingElement.text.split(" дивитись онлайн")[0].trim();
-        }
-    }
-    nameParts = splitTitleParts(fullName);
-    mainTitle = "";
-    otherTitles = [];
-    if (nameParts.isEmpty == false) {
-        mainTitle = nameParts[0];
-        otherTitles = nameParts.sublist(1);
-    }
-    if (mainTitle == "" && data != null) {
-        if (data["title"] != null) {
-            mainTitle = data["title"];
-        }
-    }
-
-    posterUrl = imageSourceOf(posterImage);
-    if (posterUrl == "" && data != null) {
-        if (data["cover"] != null) {
-            posterUrl = data["cover"];
-        }
-    }
-
-    episodeLayout = buildEpisodeGroups(titleDocument, titlePath, mainTitle);
-    titleGroups = episodeLayout["groups"];
-    titleStatus = statusUndefined();
-    if (episodeLayout["movie"] == true) {
-        titleStatus = statusReleased();
-    }
-
-    return buildConcrete({
-        "uid": titlePath,
-        "cover": posterUrl,
-        "title": mainTitle,
-        "alternativeTitles": otherTitles,
-        "description": readDescription(titleDocument),
-        "tags": readGenres(titleDocument),
-        "status": titleStatus,
-        "groups": titleGroups,
-        "authors": readDirectors(titleDocument),
-        "year": readElementText(titleDocument, "#finfo .year"),
-        "rating": readRating(titleDocument),
-        "url": titleUrl
-    });
 }
 
 function readElementText(textDocument, textSelector) {
@@ -814,51 +865,6 @@ function joinLabels(outerLabel, innerLabel) {
     return outerLabel + " · " + innerLabel;
 }
 
-function getVideoSources(uid, src, data) {
-    episodePlayers = [];
-    if (data != null) {
-        if (data["players"] != null) {
-            episodePlayers = data["players"];
-        }
-    }
-    if (episodePlayers.isEmpty) {
-        if (hostOf(absoluteUrl(src)) == hostOf(uaflixBaseUrl())) {
-            episodeBody = fetchSitePage(absoluteUrl(src), {}, uid, false);
-            episodePlayers = readPlayers(createHTMLParser(episodeBody));
-        } else {
-            episodePlayers = [{"label": "", "url": src}];
-        }
-    }
-    episodeDub = "";
-    if (data != null) {
-        if (data["dub"] != null) {
-            episodeDub = data["dub"];
-        }
-    }
-    resolvedSources = [];
-    for (ep = 0; ep < episodePlayers.length; ep = ep + 1) {
-        playerEntry = episodePlayers[ep];
-        playerSources = [];
-        try {
-            playerSources = resolvePlayerjsSources(playerEntry["url"]);
-        } catch (e) {
-            playerSources = [];
-        }
-        playerAudio = episodeDub;
-        if (playerAudio == "" && episodePlayers.length > 1) {
-            playerAudio = audioLabelOf(playerEntry["label"], ep);
-        }
-        for (ps = 0; ps < playerSources.length; ps = ps + 1) {
-            playerSource = playerSources[ps];
-            if (playerAudio != "" && playerSource["audioLabel"] == null) {
-                playerSource["audioLabel"] = playerAudio;
-            }
-            resolvedSources.push(playerSource);
-        }
-    }
-    return resolvedSources;
-}
-
 function audioLabelOf(tabLabel, tabIndex) {
     labelText = cleanLabel(tabLabel);
     openIndex = labelText.indexOf("(");
@@ -1110,8 +1116,4 @@ function playlistEpisodeSources(playlistJson, playlistPageUrl, playlistHeaders) 
         }
     }
     return episodeSources;
-}
-
-function getImageHeaders(uid) {
-    return {"Referer": "https://uafix.net/"};
 }
