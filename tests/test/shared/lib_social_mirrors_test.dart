@@ -55,7 +55,7 @@ void describeMirrors(String extensionDirectory) {
     });
 
     test('declares the API host and its mirrors', () {
-      expect(config.apiVersion, 2);
+      expect(config.apiVersion, 3);
       expect(config.requestPolicy?.mirrors, [
         primaryApiHost,
         ...alternativeMirrors,

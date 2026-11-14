@@ -1709,9 +1709,9 @@
     {
       "category": "manga",
       "path": "manga/hentai_lib",
-      "revision": "495aea97718b519c",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "aae66089ce458f75",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "HentaiLib",
         "uid": "e8be739a-352c-454b-81ea-68ca2f87ecd6",
@@ -1719,9 +1719,9 @@
         "type": 0,
         "nsfw": true,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "filters": [
           {
             "type": "MULTIPLE_OF_MULTIPLE",
@@ -4540,9 +4540,9 @@
     {
       "category": "manga",
       "path": "manga/manga_lib",
-      "revision": "7e77c9dfbd5bc559",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "82971abda53d6a8d",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "MangaLib",
         "uid": "212933bd-7862-4071-82e7-e15aa09d034f",
@@ -4550,9 +4550,9 @@
         "type": 0,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "filters": [
           {
             "type": "MULTIPLE_OF_MULTIPLE",
@@ -6903,9 +6903,9 @@
     {
       "category": "manga",
       "path": "manga/slash_lib",
-      "revision": "eae9d5ff0cda5652",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "d79854432123bf3c",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "SlashLib",
         "uid": "1429019b-5a75-478f-927b-bff7a27ec750",
@@ -6913,9 +6913,9 @@
         "type": 0,
         "nsfw": true,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -12255,7 +12255,7 @@
     {
       "category": "novel",
       "path": "novel/ranobe_lib",
-      "revision": "62b9b66f5bbfc670",
+      "revision": "329385c970aad690",
       "apiVersion": 2,
       "minAppVersion": "1.0.0",
       "config": {

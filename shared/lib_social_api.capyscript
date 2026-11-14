@@ -769,3 +769,40 @@ function libSocialPassProtector(body, headers, cookies, siteId, siteUrl) {
 
     useHeaders({"headers": newHeaders});
 }
+
+abstract class LibSocialMangaSource extends MangaSource {
+    siteId: int;
+    siteUrl: string;
+    imageBaseUrl: string;
+
+    function constructor(siteId, siteUrl, imageBaseUrl) {
+        this.siteId = siteId;
+        this.siteUrl = siteUrl;
+        this.imageBaseUrl = imageBaseUrl;
+    }
+
+    override function getGallery(page, query, filters, feed, pageSize) {
+        return libSocialGetGallery(page, query, this.siteId, filters);
+    }
+
+    override function getConcrete(uid, data) {
+        return libSocialGetConcrete(uid, this.siteUrl);
+    }
+
+    override function getPages(uid, data) {
+        return libSocialGetPages(uid, data, this.imageBaseUrl);
+    }
+
+    override function getImageHeaders(uid, data) {
+        headers = getHeaders();
+        return {
+            "user-agent": headers["user-agent"],
+            "Accept": "image/avif,image/webp,image/apng,image/svg+xml,image/*,*/*;q=0.8",
+            "Referer": this.siteUrl + "/"
+        };
+    }
+
+    override function passProtector(body, headers, cookies) {
+        libSocialPassProtector(body, headers, cookies, this.siteId, this.siteUrl);
+    }
+}

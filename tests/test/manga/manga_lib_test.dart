@@ -158,7 +158,7 @@ void main() {
       ) as Map;
       expect(headers, isA<Map>());
       expect(headers['user-agent'], isNotEmpty);
-      expect(headers['referer'], equals('https://mangalib.me/'));
+      expect(headers['Referer'], equals('https://mangalib.me/'));
     });
   });
 }
