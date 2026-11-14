@@ -178,41 +178,131 @@ function remangaCatalogQuery(catalogFilters) {
     return queryParts.join("&");
 }
 
-function getGallery(page, query, filters) {
-    galleryItems = [];
-    searchText = "";
-    if (query != null) {
-        searchText = query.trim();
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters) {
+        galleryItems = [];
+        searchText = "";
+        if (query != null) {
+            searchText = query.trim();
+        }
+        if (searchText != "") {
+            searchResult = remangaRequest(remangaApiBase() + "/search/", {
+                "query": searchText,
+                "page": parseString(page),
+                "count": "30"
+            }, {}, "search");
+            if (searchResult["meta"] != null) {
+                if (searchResult["meta"]["total_pages"] != null) {
+                    if (page > searchResult["meta"]["total_pages"]) {
+                        return [];
+                    }
+                }
+            }
+            galleryItems = searchResult["results"];
+        } else {
+            catalogResult = remangaQueryRequest(remangaApiBase() + "/search/catalog/", remangaCatalogQuery(filters) + "&page=" + parseString(page) + "&count=30", {}, "catalog page " + parseString(page));
+            galleryItems = catalogResult["results"];
+        }
+        if (galleryItems == null) {
+            return [];
+        }
+        builtItems = [];
+        for (gi = 0; gi < galleryItems.length; gi = gi + 1) {
+            if (galleryItems[gi]["dir"] == null) {
+                continue;
+            }
+            builtItems.push(remangaGalleryItem(galleryItems[gi]));
+        }
+        return builtItems;
     }
-    if (searchText != "") {
-        searchResult = remangaRequest(remangaApiBase() + "/search/", {
-            "query": searchText,
-            "page": parseString(page),
-            "count": "30"
-        }, {}, "search");
-        if (searchResult["meta"] != null) {
-            if (searchResult["meta"]["total_pages"] != null) {
-                if (page > searchResult["meta"]["total_pages"]) {
-                    return [];
+
+    override function getConcrete(uid, data) {
+        titleDir = uid;
+        titleInfo = remangaRequest(remangaApiBase() + "/titles/" + remangaPathSegment(titleDir) + "/", {}, {}, titleDir);
+        if (titleInfo["meta"] != null) {
+            if (titleInfo["meta"]["is_forbidden_by_country"] == true) {
+                throwSourceError("regionBlocked", "ReManga does not show " + titleDir + " in your country");
+            }
+        }
+        shownName = remangaName(titleInfo);
+
+        titleTags = remangaNamesOf(titleInfo["genres"]);
+        titleCategories = remangaNamesOf(titleInfo["categories"]);
+        for (tc = 0; tc < titleCategories.length; tc = tc + 1) {
+            if (titleTags.contains(titleCategories[tc]) == false) {
+                titleTags.push(titleCategories[tc]);
+            }
+        }
+
+        chapterGroups = [];
+        titleBranches = titleInfo["branches"];
+        if (titleBranches == null) {
+            titleBranches = [];
+        }
+        for (tb = 0; tb < titleBranches.length; tb = tb + 1) {
+            branchElements = remangaBranchChapters(titleBranches[tb]["id"]);
+            if (branchElements.isEmpty) {
+                continue;
+            }
+            chapterGroups.push(buildChapterGroups({
+                "title": remangaBranchTitle(titleBranches[tb], tb),
+                "elements": branchElements
+            }));
+        }
+
+        return buildConcrete({
+            "uid": titleDir,
+            "title": shownName,
+            "cover": remangaCover(titleInfo["cover"]),
+            "description": remangaDescription(titleInfo["description"]),
+            "tags": titleTags,
+            "status": remangaStatus(titleInfo["status"], titleInfo["translate_status"]),
+            "alternativeTitles": remangaAlternativeNames(titleInfo, shownName),
+            "authors": remangaCreatorsOf(titleInfo["creators"], 1),
+            "artists": remangaCreatorsOf(titleInfo["creators"], 2),
+            "year": titleInfo["issue_year"],
+            "rating": titleInfo["avg_rating"],
+            "url": "https://remanga.org/manga/" + titleDir,
+            "groups": chapterGroups
+        });
+    }
+
+    override function getPages(uid, data) {
+        chapterId = uid;
+        chapterInfo = remangaRequest(remangaApiBase() + "/titles/chapters/" + chapterId + "/", {}, {}, "chapter " + chapterId);
+        chapterPages = chapterInfo["pages"];
+        if (chapterPages == null || chapterPages.isEmpty) {
+            if (chapterInfo["is_paid"] == true) {
+                throwSourceError("loginRequired", "This ReManga chapter is paid");
+            }
+            throwSourceError("notFound", "ReManga returned no pages for chapter " + chapterId);
+        }
+        pageLinks = [];
+        for (cp = 0; cp < chapterPages.length; cp = cp + 1) {
+            pageSlices = chapterPages[cp];
+            if (parseString(pageSlices).startsWith("[") == false) {
+                pageSlices = [pageSlices];
+            }
+            for (ps = 0; ps < pageSlices.length; ps = ps + 1) {
+                sliceLink = pageSlices[ps]["link"];
+                if (sliceLink != null && sliceLink != "") {
+                    pageLinks.push(sliceLink);
                 }
             }
         }
-        galleryItems = searchResult["results"];
-    } else {
-        catalogResult = remangaQueryRequest(remangaApiBase() + "/search/catalog/", remangaCatalogQuery(filters) + "&page=" + parseString(page) + "&count=30", {}, "catalog page " + parseString(page));
-        galleryItems = catalogResult["results"];
+        return buildPages({
+            "uid": chapterId,
+            "value": pageLinks
+        });
     }
-    if (galleryItems == null) {
-        return [];
+
+    override function getImageHeaders(uid) {
+        return {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+            "Referer": "https://remanga.org/",
+            "Accept": "image/avif,image/webp,image/*,*/*"
+        };
     }
-    builtItems = [];
-    for (gi = 0; gi < galleryItems.length; gi = gi + 1) {
-        if (galleryItems[gi]["dir"] == null) {
-            continue;
-        }
-        builtItems.push(remangaGalleryItem(galleryItems[gi]));
-    }
-    return builtItems;
 }
 
 function remangaDescription(descriptionHtml) {
@@ -349,92 +439,4 @@ function remangaBranchTitle(branchInfo, branchIndex) {
 
 function remangaPathSegment(rawSegment) {
     return parseString(rawSegment).replaceAll("%", "%25").replaceAll("<", "%3C").replaceAll(">", "%3E").replaceAll(" ", "%20");
-}
-
-function getConcrete(uid, data) {
-    titleDir = uid;
-    titleInfo = remangaRequest(remangaApiBase() + "/titles/" + remangaPathSegment(titleDir) + "/", {}, {}, titleDir);
-    if (titleInfo["meta"] != null) {
-        if (titleInfo["meta"]["is_forbidden_by_country"] == true) {
-            throwSourceError("regionBlocked", "ReManga does not show " + titleDir + " in your country");
-        }
-    }
-    shownName = remangaName(titleInfo);
-
-    titleTags = remangaNamesOf(titleInfo["genres"]);
-    titleCategories = remangaNamesOf(titleInfo["categories"]);
-    for (tc = 0; tc < titleCategories.length; tc = tc + 1) {
-        if (titleTags.contains(titleCategories[tc]) == false) {
-            titleTags.push(titleCategories[tc]);
-        }
-    }
-
-    chapterGroups = [];
-    titleBranches = titleInfo["branches"];
-    if (titleBranches == null) {
-        titleBranches = [];
-    }
-    for (tb = 0; tb < titleBranches.length; tb = tb + 1) {
-        branchElements = remangaBranchChapters(titleBranches[tb]["id"]);
-        if (branchElements.isEmpty) {
-            continue;
-        }
-        chapterGroups.push(buildChapterGroups({
-            "title": remangaBranchTitle(titleBranches[tb], tb),
-            "elements": branchElements
-        }));
-    }
-
-    return buildConcrete({
-        "uid": titleDir,
-        "title": shownName,
-        "cover": remangaCover(titleInfo["cover"]),
-        "description": remangaDescription(titleInfo["description"]),
-        "tags": titleTags,
-        "status": remangaStatus(titleInfo["status"], titleInfo["translate_status"]),
-        "alternativeTitles": remangaAlternativeNames(titleInfo, shownName),
-        "authors": remangaCreatorsOf(titleInfo["creators"], 1),
-        "artists": remangaCreatorsOf(titleInfo["creators"], 2),
-        "year": titleInfo["issue_year"],
-        "rating": titleInfo["avg_rating"],
-        "url": "https://remanga.org/manga/" + titleDir,
-        "groups": chapterGroups
-    });
-}
-
-function getPages(uid, data) {
-    chapterId = uid;
-    chapterInfo = remangaRequest(remangaApiBase() + "/titles/chapters/" + chapterId + "/", {}, {}, "chapter " + chapterId);
-    chapterPages = chapterInfo["pages"];
-    if (chapterPages == null || chapterPages.isEmpty) {
-        if (chapterInfo["is_paid"] == true) {
-            throwSourceError("loginRequired", "This ReManga chapter is paid");
-        }
-        throwSourceError("notFound", "ReManga returned no pages for chapter " + chapterId);
-    }
-    pageLinks = [];
-    for (cp = 0; cp < chapterPages.length; cp = cp + 1) {
-        pageSlices = chapterPages[cp];
-        if (parseString(pageSlices).startsWith("[") == false) {
-            pageSlices = [pageSlices];
-        }
-        for (ps = 0; ps < pageSlices.length; ps = ps + 1) {
-            sliceLink = pageSlices[ps]["link"];
-            if (sliceLink != null && sliceLink != "") {
-                pageLinks.push(sliceLink);
-            }
-        }
-    }
-    return buildPages({
-        "uid": chapterId,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid) {
-    return {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
-        "Referer": "https://remanga.org/",
-        "Accept": "image/avif,image/webp,image/*,*/*"
-    };
 }
