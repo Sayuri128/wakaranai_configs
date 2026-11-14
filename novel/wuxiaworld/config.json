@@ -1,0 +1,62 @@
+{
+  "name": "Wuxiaworld",
+  "uid": "43023709-1b14-4547-937a-cf32557c3737",
+  "logoUrl": "https://github.com/sayuri128/wakaranai_configs/blob/main/novel/wuxiaworld/logo.png?raw=true",
+  "type": 2,
+  "nsfw": false,
+  "language": "English",
+  "version": 1,
+  "apiVersion": 3,
+  "minAppVersion": "1.1.0",
+  "contentKinds": [
+    "novel"
+  ],
+  "pricing": "partial",
+  "searchAvailable": true,
+  "protectorConfig": null,
+  "requestPolicy": {
+    "rateLimit": {
+      "requests": 3,
+      "perSeconds": 1
+    }
+  },
+  "feeds": [
+    {
+      "id": "popular",
+      "title": "Popular"
+    },
+    {
+      "id": "trending",
+      "title": "Trending"
+    },
+    {
+      "id": "new",
+      "title": "New"
+    },
+    {
+      "id": "rating",
+      "title": "Top Rated"
+    }
+  ],
+  "filters": [
+    {
+      "type": "ONE_OF_MULTIPLE",
+      "paramName": "Origin",
+      "param": "language",
+      "values": [
+        "",
+        "Chinese",
+        "Korean",
+        "Japanese",
+        "English"
+      ],
+      "labels": [
+        "All",
+        "Chinese",
+        "Korean",
+        "Japanese",
+        "English"
+      ]
+    }
+  ]
+}

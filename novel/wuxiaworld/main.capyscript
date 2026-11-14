@@ -1,0 +1,474 @@
+import "http";
+import "html";
+import "converter";
+import "errors";
+import "storage";
+import "novel_models";
+import "../../shared/protobuf";
+
+class Extension extends NovelSource {
+    function siteUrl() {
+        return "https://www.wuxiaworld.com";
+    }
+
+    function apiUrl() {
+        return "https://api2.wuxiaworld.com/wuxiaworld.api.v2.";
+    }
+
+    function pageSize() {
+        return 20;
+    }
+
+    function userAgent() {
+        return "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0 Safari/537.36";
+    }
+
+    function call(method, writer, label) {
+        response = httpPost({
+            "url": this.apiUrl() + method,
+            "params": {},
+            "paths": {},
+            "body": grpcWebFrame(writer),
+            "headers": {
+                "Content-Type": "application/grpc-web+proto",
+                "X-Grpc-Web": "1",
+                "Accept": "application/grpc-web+proto",
+                "Origin": this.siteUrl(),
+                "Referer": this.siteUrl() + "/",
+                "User-Agent": this.userAgent()
+            },
+            "throughWeb": false
+        });
+        response = this.checkResponse(response, label);
+        grpcStatus = this.grpcStatus(response["headers"]);
+        if(grpcStatus == "5") {
+            throwSourceError("notFound", "Wuxiaworld has no such entry (" + label + ")");
+        }
+        if(grpcStatus == "8" || grpcStatus == "14") {
+            throwSourceError("sourceDown", "Wuxiaworld API is unavailable (" + label + ")");
+        }
+        if(grpcStatus != "" && grpcStatus != "0") {
+            throw "Wuxiaworld API answered gRPC status " + grpcStatus + " (" + label + ")";
+        }
+        message = grpcWebMessage(response["bodyBytes"]);
+        if(message == null) {
+            throwSourceError("notFound", "Wuxiaworld returned no data (" + label + ")");
+        }
+        return message;
+    }
+
+    function grpcStatus(headers) {
+        if(headers == null) {
+            return "";
+        }
+        value = headers["grpc-status"];
+        if(value == null) {
+            return "";
+        }
+        return parseString(value).trim();
+    }
+
+    function sortType(feed) {
+        if(feed == "trending") {
+            return 7;
+        }
+        if(feed == "new") {
+            return 2;
+        }
+        if(feed == "rating") {
+            return 6;
+        }
+        return 1;
+    }
+
+    function selectedLanguage(filters) {
+        if(filters == null) {
+            return "";
+        }
+        for(i = 0; i < filters.length; i = i + 1) {
+            filterInfo = filters[i]["filter"];
+            selected = filters[i]["selected"];
+            if(filterInfo != null && filterInfo["param"] == "language" && selected != null) {
+                return parseString(selected);
+            }
+        }
+        return "";
+    }
+
+    function cursorKey(feed, query, language, page) {
+        return "cursor:" + feed + ":" + language + ":" + query + ":" + parseString(page);
+    }
+
+    function searchPage(feed, query, language, afterId) {
+        request = new ProtoWriter();
+        if(query != "") {
+            request.wrappedString(1, query);
+        }
+        if(language != "") {
+            request.wrappedString(2, language);
+        }
+        request.varint(4, this.sortType(feed));
+        request.varint(5, 1);
+        if(afterId > 0) {
+            request.wrappedInt(6, afterId);
+        }
+        request.varint(7, this.pageSize());
+        reader = this.call("Novels/SearchNovels", request, "novel list");
+        novels = [];
+        field = reader.next();
+        while(field != null) {
+            if(field["field"] == 1 && field["wire"] == 2) {
+                novels.push(this.novelItem(reader.message()));
+            } else {
+                reader.skip(field["wire"]);
+            }
+            field = reader.next();
+        }
+        return novels;
+    }
+
+    function novelItem(reader) {
+        novel = {
+            "id": 0,
+            "name": "",
+            "slug": "",
+            "status": 0,
+            "description": "",
+            "synopsis": "",
+            "cover": "",
+            "translator": "",
+            "author": "",
+            "tags": [],
+            "genres": []
+        };
+        field = reader.next();
+        while(field != null) {
+            number = field["field"];
+            wire = field["wire"];
+            if(number == 1 && wire == 0) {
+                novel["id"] = reader.varint();
+            } else if(number == 2 && wire == 2) {
+                novel["name"] = reader.text();
+            } else if(number == 3 && wire == 2) {
+                novel["slug"] = reader.text();
+            } else if(number == 4 && wire == 0) {
+                novel["status"] = reader.varint();
+            } else if(number == 8 && wire == 2) {
+                novel["description"] = reader.wrappedString();
+            } else if(number == 9 && wire == 2) {
+                novel["synopsis"] = reader.wrappedString();
+            } else if(number == 10 && wire == 2) {
+                novel["cover"] = reader.wrappedString();
+            } else if(number == 11 && wire == 2) {
+                novel["translator"] = reader.wrappedString();
+            } else if(number == 13 && wire == 2) {
+                novel["author"] = reader.wrappedString();
+            } else if(number == 15 && wire == 2) {
+                novel["tags"].push(reader.text());
+            } else if(number == 16 && wire == 2) {
+                novel["genres"].push(reader.text());
+            } else {
+                reader.skip(wire);
+            }
+            field = reader.next();
+        }
+        return novel;
+    }
+
+    function status(code) {
+        if(code == 0) {
+            return statusReleased();
+        }
+        if(code == 1) {
+            return statusOngoing();
+        }
+        if(code == 2) {
+            return statusPaused();
+        }
+        return statusUndefined();
+    }
+
+    override function getGallery(page, query, filters, feed, pageSize) {
+        feedId = "popular";
+        if(feed != null && feed != "") {
+            feedId = feed;
+        }
+        searchText = "";
+        if(query != null) {
+            searchText = parseString(query).trim();
+        }
+        language = this.selectedLanguage(filters);
+        afterId = 0;
+        current = 1;
+        if(page > 1) {
+            cached = storageGet(this.cursorKey(feedId, searchText, language, page));
+            if(cached != null) {
+                afterId = parseInt(parseString(cached));
+                current = page;
+            }
+        }
+        novels = this.searchPage(feedId, searchText, language, afterId);
+        while(current < page) {
+            if(novels.isEmpty) {
+                return [];
+            }
+            afterId = novels[novels.length - 1]["id"];
+            current = current + 1;
+            storageSet(this.cursorKey(feedId, searchText, language, current), parseString(afterId), 3600);
+            novels = this.searchPage(feedId, searchText, language, afterId);
+        }
+        if(novels.isEmpty == false) {
+            storageSet(this.cursorKey(feedId, searchText, language, page + 1), parseString(novels[novels.length - 1]["id"]), 3600);
+        }
+        items = [];
+        for(n = 0; n < novels.length; n = n + 1) {
+            novel = novels[n];
+            items.push(buildGallery({
+                "uid": novel["slug"],
+                "title": novel["name"],
+                "cover": novel["cover"],
+                "data": {},
+                "status": this.status(novel["status"]),
+                "tags": novel["genres"]
+            }));
+        }
+        return items;
+    }
+
+    function novelBySlug(slug) {
+        request = new ProtoWriter();
+        request.text(2, slug);
+        reader = this.call("Novels/GetNovel", request, "novel");
+        field = reader.next();
+        while(field != null) {
+            if(field["field"] == 1 && field["wire"] == 2) {
+                return this.novelItem(reader.message());
+            }
+            reader.skip(field["wire"]);
+            field = reader.next();
+        }
+        throwSourceError("notFound", "Wuxiaworld has no novel " + slug);
+    }
+
+    function decimalNumber(reader) {
+        units = 0;
+        nanos = 0;
+        field = reader.next();
+        while(field != null) {
+            if(field["field"] == 1 && field["wire"] == 0) {
+                units = reader.varint();
+            } else if(field["field"] == 2 && field["wire"] == 0) {
+                nanos = reader.varint();
+            } else {
+                reader.skip(field["wire"]);
+            }
+            field = reader.next();
+        }
+        if(nanos == 0 || nanos >= 1000000000) {
+            return units;
+        }
+        return units + nanos / 1000000000;
+    }
+
+    function seconds(reader) {
+        value = 0;
+        field = reader.next();
+        while(field != null) {
+            if(field["field"] == 1 && field["wire"] == 0) {
+                value = reader.varint();
+            } else {
+                reader.skip(field["wire"]);
+            }
+            field = reader.next();
+        }
+        return value;
+    }
+
+    function isFree(reader) {
+        field = reader.next();
+        while(field != null) {
+            if(field["field"] == 1 && field["wire"] == 0) {
+                return reader.flag();
+            }
+            reader.skip(field["wire"]);
+            field = reader.next();
+        }
+        return false;
+    }
+
+    function chapterItem(reader, novelSlug) {
+        chapter = {"name": "", "slug": "", "number": null, "published": 0, "visible": true, "free": false};
+        field = reader.next();
+        while(field != null) {
+            number = field["field"];
+            wire = field["wire"];
+            if(number == 2 && wire == 2) {
+                chapter["name"] = reader.text();
+            } else if(number == 3 && wire == 2) {
+                chapter["slug"] = reader.text();
+            } else if(number == 4 && wire == 2) {
+                chapter["number"] = this.decimalNumber(reader.message());
+            } else if(number == 7 && wire == 0) {
+                chapter["visible"] = reader.flag();
+            } else if(number == 18 && wire == 2) {
+                chapter["published"] = this.seconds(reader.message());
+            } else if(number == 20 && wire == 2) {
+                chapter["free"] = this.isFree(reader.message());
+            } else {
+                reader.skip(wire);
+            }
+            field = reader.next();
+        }
+        if(chapter["visible"] == false || chapter["free"] == false || chapter["slug"] == "") {
+            return null;
+        }
+        timestamp = null;
+        if(chapter["published"] > 0) {
+            timestamp = parseString(chapter["published"] * 1000);
+        }
+        return buildChapter({
+            "uid": novelSlug + "/" + chapter["slug"],
+            "title": chapter["name"],
+            "timestamp": timestamp,
+            "data": {},
+            "number": chapter["number"]
+        });
+    }
+
+    function chapterGroup(reader, novelSlug) {
+        title = "";
+        chapters = [];
+        field = reader.next();
+        while(field != null) {
+            if(field["field"] == 2 && field["wire"] == 2) {
+                title = reader.text();
+            } else if(field["field"] == 6 && field["wire"] == 2) {
+                chapter = this.chapterItem(reader.message(), novelSlug);
+                if(chapter != null) {
+                    chapters.push(chapter);
+                }
+            } else {
+                reader.skip(field["wire"]);
+            }
+            field = reader.next();
+        }
+        if(chapters.isEmpty) {
+            return null;
+        }
+        return buildChapterGroups({"title": title, "elements": chapters});
+    }
+
+    function chapterGroups(novelId, novelSlug) {
+        request = new ProtoWriter();
+        request.varint(1, novelId);
+        reader = this.call("Chapters/GetChapterList", request, "chapter list");
+        groups = [];
+        field = reader.next();
+        while(field != null) {
+            if(field["field"] == 1 && field["wire"] == 2) {
+                group = this.chapterGroup(reader.message(), novelSlug);
+                if(group != null) {
+                    groups.push(group);
+                }
+            } else {
+                reader.skip(field["wire"]);
+            }
+            field = reader.next();
+        }
+        return groups;
+    }
+
+    function plainText(markup) {
+        if(markup == "") {
+            return "";
+        }
+        return createHTMLParser("<div>" + markup + "</div>").querySelector("div").text.trim();
+    }
+
+    override function getConcrete(uid, data) {
+        novel = this.novelBySlug(uid);
+        description = this.plainText(novel["synopsis"]);
+        if(description == "") {
+            description = this.plainText(novel["description"]);
+        }
+        authors = [];
+        if(novel["author"] != "") {
+            authors.push(novel["author"]);
+        }
+        if(novel["translator"] != "") {
+            authors.push(novel["translator"] + " (translator)");
+        }
+        tags = [];
+        for(g = 0; g < novel["genres"].length; g = g + 1) {
+            tags.push(novel["genres"][g]);
+        }
+        for(t = 0; t < novel["tags"].length; t = t + 1) {
+            if(tags.contains(novel["tags"][t]) == false) {
+                tags.push(novel["tags"][t]);
+            }
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": novel["name"],
+            "cover": novel["cover"],
+            "description": description,
+            "tags": tags,
+            "status": this.status(novel["status"]),
+            "alternativeTitles": [],
+            "authors": authors,
+            "rating": null,
+            "url": this.siteUrl() + "/novel/" + uid,
+            "groups": this.chapterGroups(novel["id"], uid)
+        });
+    }
+
+    override function getChapterText(uid, data) {
+        response = httpGet({
+            "url": this.siteUrl() + "/novel/" + uid,
+            "params": {},
+            "paths": {},
+            "headers": {
+                "User-Agent": this.userAgent(),
+                "Accept": "text/html,application/xhtml+xml"
+            },
+            "throughWeb": false
+        });
+        response = this.checkResponse(response, "chapter");
+        document = createHTMLParser(response["body"]);
+        content = document.querySelector(".chapter-content .chapter-body");
+        if(content == null) {
+            content = document.querySelector(".chapter-content");
+        }
+        if(content == null) {
+            throw "Wuxiaworld returned an unexpected page (chapter)";
+        }
+        paragraphs = content.querySelectorAll("p");
+        html = "";
+        for(p = 0; p < paragraphs.length; p = p + 1) {
+            paragraph = paragraphs[p];
+            markup = paragraph.outerHtml;
+            badges = paragraph.querySelectorAll("span[aria-hidden='true']");
+            for(b = 0; b < badges.length; b = b + 1) {
+                markup = markup.replaceAll(badges[b].outerHtml, "");
+            }
+            if(this.plainText(markup) != "") {
+                html = html + markup;
+            }
+        }
+        if(html == "") {
+            throw "the chapter has no text (chapter)";
+        }
+        title = "";
+        heading = document.querySelector(".chapter-content h4");
+        if(heading == null) {
+            heading = document.querySelector("h4");
+        }
+        if(heading != null) {
+            title = heading.text.trim();
+        }
+        if(title == "") {
+            return buildNovelChapter({"html": html});
+        }
+        return buildNovelChapter({"html": html, "title": title});
+    }
+}

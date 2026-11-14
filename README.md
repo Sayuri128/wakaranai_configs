@@ -78,6 +78,7 @@ Most extensions use extension API 2 (preferences, feeds, pagination, typed error
 | Royal Road | English | Original web fiction; popular, best rated, trending, latest and new feeds; genre, tag, warning, status and type filters; paid and unpublished chapters hidden; author notes optional |
 | Wattpad (partly paid) | Multi | Hot and new feeds, tag filter, search; mature stories hidden unless enabled; Paid Stories parts report that they need the program, and can be hidden |
 | NovelBin | English | Translated web novels; trending, latest, new, popular, top rated and most viewed feeds; genre and status filters; novelbin.com with novelbin.me as a fallback mirror |
+| Wuxiaworld (partly paid) | English | Needs api 3 (app 1.1.0+). Translated Chinese, Korean and Japanese novels; popular, trending, new and top rated feeds, origin filter, search; chapters from the site's API, only the free ones (karma and VIP chapters hidden) |
 
 ### Audiobooks
 
