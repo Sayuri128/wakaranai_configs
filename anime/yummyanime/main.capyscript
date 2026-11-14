@@ -400,23 +400,120 @@ function searchGallery(searchPage, searchText) {
     return galleryItems(apiRequest(searchPath, "search", false));
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    galleryPage = page;
-    if (galleryPage == null || galleryPage < 1) {
-        galleryPage = 1;
+class Extension extends AnimeSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        galleryPage = page;
+        if (galleryPage == null || galleryPage < 1) {
+            galleryPage = 1;
+        }
+        galleryQuery = "";
+        if (query != null) {
+            galleryQuery = parseString(query).trim();
+        }
+        if (galleryQuery != "") {
+            return searchGallery(galleryPage, galleryQuery);
+        }
+        galleryFilterQuery = filterQuery(filters);
+        if (galleryFilterQuery == "" && (feed == "updates" || feed == null || feed == "")) {
+            return updatesGallery(galleryPage);
+        }
+        return catalogGallery(galleryPage, galleryFilterQuery, feed);
     }
-    galleryQuery = "";
-    if (query != null) {
-        galleryQuery = parseString(query).trim();
+
+    override function getConcrete(uid, data) {
+        concreteId = parseString(uid).trim();
+        concreteData = data;
+        if (concreteData == null) {
+            concreteData = {};
+        }
+        if (concreteId == "") {
+            throwSourceError("notFound", "empty YummyAnime title id");
+        }
+        concreteLabel = "title " + concreteId;
+        anime = apiRequest("/anime/" + urlEncode(concreteId) + "?need_videos=true", concreteLabel, true);
+        if (anime == null) {
+            throwSourceError("notFound", concreteLabel + " is no longer on YummyAnime");
+        }
+        animeVideos = anime["videos"];
+        if (animeVideos == null) {
+            animeVideos = [];
+        }
+        concreteGroups = buildEpisodeGroups(animeVideos, concreteId);
+        regionList = blockedRegions(anime["blocked_in"]);
+        if (concreteGroups.isEmpty && regionList.isEmpty == false) {
+            throwSourceError("regionBlocked", "YummyAnime hides the episodes of " + concreteLabel + " in " + regionList.join(", "));
+        }
+
+        concreteName = parseString(anime["title"]).trim();
+        if (concreteName == "" && concreteData["title"] != null) {
+            concreteName = concreteData["title"];
+        }
+        concreteCover = posterUrl(anime["poster"]);
+        if (concreteCover == "" && concreteData["cover"] != null) {
+            concreteCover = concreteData["cover"];
+        }
+        concreteAlternatives = [];
+        otherTitles = anime["other_titles"];
+        if (otherTitles != null) {
+            for (ot = 0; ot < otherTitles.length; ot = ot + 1) {
+                otherName = parseString(otherTitles[ot]).trim();
+                if (otherName != "" && otherName != concreteName && concreteAlternatives.contains(otherName) == false) {
+                    concreteAlternatives.push(otherName);
+                }
+            }
+        }
+        concreteTags = namedList(anime["genres"]);
+        concreteKind = kindName(anime["type"]);
+        if (concreteKind != null && concreteTags.contains(concreteKind) == false) {
+            concreteTags.push(concreteKind);
+        }
+        concreteDescription = anime["description"];
+        if (concreteDescription == null) {
+            concreteDescription = "";
+        }
+        concreteUrl = null;
+        if (anime["anime_url"] != null) {
+            concreteUrl = siteOrigin() + "/catalog/item/" + parseString(anime["anime_url"]);
+        }
+
+        return buildConcrete({
+            "uid": concreteId,
+            "cover": concreteCover,
+            "title": concreteName,
+            "alternativeTitles": concreteAlternatives,
+            "description": parseString(concreteDescription).trim(),
+            "tags": concreteTags,
+            "status": titleStatus(anime["anime_status"]),
+            "groups": concreteGroups,
+            "authors": namedList(anime["studios"]),
+            "year": anime["year"],
+            "rating": averageRating(anime["rating"]),
+            "url": concreteUrl
+        });
     }
-    if (galleryQuery != "") {
-        return searchGallery(galleryPage, galleryQuery);
+
+    function getVideoSources(uid, src, data) {
+        embedUrl = absoluteUrl(src);
+        resolvedSources = [];
+        try {
+            resolvedHost = embedHost(embedUrl);
+            if (resolvedHost.contains("kodik")) {
+                resolvedSources = resolveKodikSources(embedUrl);
+            } else if (embedUrl.contains("iframeCVH")) {
+                resolvedSources = resolveCvhSources(embedUrl);
+            } else if (resolvedHost.contains("aksor")) {
+                resolvedSources = resolveAksorSources(embedUrl);
+            } else {
+                resolvedSources = [];
+            }
+        } catch (e) {
+            resolvedSources = [];
+        }
+        if (resolvedSources == null) {
+            resolvedSources = [];
+        }
+        return labelSources(resolvedSources, data);
     }
-    galleryFilterQuery = filterQuery(filters);
-    if (galleryFilterQuery == "" && (feed == "updates" || feed == null || feed == "")) {
-        return updatesGallery(galleryPage);
-    }
-    return catalogGallery(galleryPage, galleryFilterQuery, feed);
 }
 
 function readGroupPreferences() {
@@ -692,78 +789,6 @@ function namedList(namedEntries) {
     return names;
 }
 
-function getConcrete(uid, data) {
-    concreteId = parseString(uid).trim();
-    concreteData = data;
-    if (concreteData == null) {
-        concreteData = {};
-    }
-    if (concreteId == "") {
-        throwSourceError("notFound", "empty YummyAnime title id");
-    }
-    concreteLabel = "title " + concreteId;
-    anime = apiRequest("/anime/" + urlEncode(concreteId) + "?need_videos=true", concreteLabel, true);
-    if (anime == null) {
-        throwSourceError("notFound", concreteLabel + " is no longer on YummyAnime");
-    }
-    animeVideos = anime["videos"];
-    if (animeVideos == null) {
-        animeVideos = [];
-    }
-    concreteGroups = buildEpisodeGroups(animeVideos, concreteId);
-    regionList = blockedRegions(anime["blocked_in"]);
-    if (concreteGroups.isEmpty && regionList.isEmpty == false) {
-        throwSourceError("regionBlocked", "YummyAnime hides the episodes of " + concreteLabel + " in " + regionList.join(", "));
-    }
-
-    concreteName = parseString(anime["title"]).trim();
-    if (concreteName == "" && concreteData["title"] != null) {
-        concreteName = concreteData["title"];
-    }
-    concreteCover = posterUrl(anime["poster"]);
-    if (concreteCover == "" && concreteData["cover"] != null) {
-        concreteCover = concreteData["cover"];
-    }
-    concreteAlternatives = [];
-    otherTitles = anime["other_titles"];
-    if (otherTitles != null) {
-        for (ot = 0; ot < otherTitles.length; ot = ot + 1) {
-            otherName = parseString(otherTitles[ot]).trim();
-            if (otherName != "" && otherName != concreteName && concreteAlternatives.contains(otherName) == false) {
-                concreteAlternatives.push(otherName);
-            }
-        }
-    }
-    concreteTags = namedList(anime["genres"]);
-    concreteKind = kindName(anime["type"]);
-    if (concreteKind != null && concreteTags.contains(concreteKind) == false) {
-        concreteTags.push(concreteKind);
-    }
-    concreteDescription = anime["description"];
-    if (concreteDescription == null) {
-        concreteDescription = "";
-    }
-    concreteUrl = null;
-    if (anime["anime_url"] != null) {
-        concreteUrl = siteOrigin() + "/catalog/item/" + parseString(anime["anime_url"]);
-    }
-
-    return buildConcrete({
-        "uid": concreteId,
-        "cover": concreteCover,
-        "title": concreteName,
-        "alternativeTitles": concreteAlternatives,
-        "description": parseString(concreteDescription).trim(),
-        "tags": concreteTags,
-        "status": titleStatus(anime["anime_status"]),
-        "groups": concreteGroups,
-        "authors": namedList(anime["studios"]),
-        "year": anime["year"],
-        "rating": averageRating(anime["rating"]),
-        "url": concreteUrl
-    });
-}
-
 function fetchText(fetchUrl, fetchHeaders) {
     fetchResponse = httpGet({
         "url": fetchUrl,
@@ -956,27 +981,4 @@ function labelSources(unlabeledSources, labelData) {
         }
     }
     return unlabeledSources;
-}
-
-function getVideoSources(uid, src, data) {
-    embedUrl = absoluteUrl(src);
-    resolvedSources = [];
-    try {
-        resolvedHost = embedHost(embedUrl);
-        if (resolvedHost.contains("kodik")) {
-            resolvedSources = resolveKodikSources(embedUrl);
-        } else if (embedUrl.contains("iframeCVH")) {
-            resolvedSources = resolveCvhSources(embedUrl);
-        } else if (resolvedHost.contains("aksor")) {
-            resolvedSources = resolveAksorSources(embedUrl);
-        } else {
-            resolvedSources = [];
-        }
-    } catch (e) {
-        resolvedSources = [];
-    }
-    if (resolvedSources == null) {
-        resolvedSources = [];
-    }
-    return labelSources(resolvedSources, data);
 }
