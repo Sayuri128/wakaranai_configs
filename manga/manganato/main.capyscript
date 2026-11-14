@@ -238,29 +238,128 @@ function natoGalleryItems(listDocument) {
     return galleryItems;
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    searchText = "";
-    if (query != null) {
-        searchText = query.trim();
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        searchText = "";
+        if (query != null) {
+            searchText = query.trim();
+        }
+        if (searchText != "") {
+            throwSourceError("unsupported", "MangaNato search is behind a Cloudflare check; browse the feeds and genres instead");
+        }
+        feedId = feed;
+        if (feedId == null || feedId == "") {
+            feedId = "latest";
+        }
+        genreSlug = natoSelectedGenre(filters);
+        listDocument = null;
+        if (genreSlug == "") {
+            listDocument = natoDocument(natoDefaultBase() + "/manga-list/" + natoFeedList(feedId), {"page": parseString(page)}, "list page " + parseString(page), true);
+        } else {
+            listDocument = natoDocument(natoDefaultBase() + "/genre/" + genreSlug, {"filter": natoFeedOrder(feedId), "page": parseString(page)}, "genre page " + parseString(page), true);
+        }
+        if (listDocument == null) {
+            return [];
+        }
+        return natoGalleryItems(listDocument);
     }
-    if (searchText != "") {
-        throwSourceError("unsupported", "MangaNato search is behind a Cloudflare check; browse the feeds and genres instead");
+
+    override function getConcrete(uid, data) {
+        titleSlug = natoSlugOf(uid);
+        titlePath = "manga/" + titleSlug;
+        titleDocument = natoDocument(natoDefaultBase() + "/" + titlePath, {}, "Title " + titleSlug, false);
+        infoBlock = titleDocument.querySelector(".manga-info-text");
+        if (infoBlock == null) {
+            throwSourceError("notFound", "Title " + titleSlug + " is no longer on MangaNato");
+        }
+        titleName = natoText(infoBlock.querySelector("h1"));
+        alternativeNames = [];
+        alternativeElement = infoBlock.querySelector(".story-alternative");
+        if (alternativeElement != null) {
+            alternativeCandidates = natoNames(natoAfterColon(alternativeElement.text), ";");
+            for (an = 0; an < alternativeCandidates.length; an++) {
+                if (alternativeCandidates[an] != titleName) {
+                    alternativeNames.push(alternativeCandidates[an]);
+                }
+            }
+        }
+        authorNames = [];
+        titleStatus = statusUndefined();
+        infoRows = infoBlock.querySelectorAll("li");
+        for (ir = 0; ir < infoRows.length; ir++) {
+            rowText = infoRows[ir].text.trim();
+            if (rowText.startsWith("Author")) {
+                authorNames = natoNames(natoAfterColon(rowText), ",");
+            }
+            if (rowText.startsWith("Status")) {
+                titleStatus = natoStatus(natoAfterColon(rowText));
+            }
+        }
+        genreNames = [];
+        genreLinks = infoBlock.querySelectorAll("li.genres a");
+        for (gl = 0; gl < genreLinks.length; gl++) {
+            genreName = natoText(genreLinks[gl]);
+            if (genreName != "" && genreNames.contains(genreName) == false) {
+                genreNames.push(genreName);
+            }
+        }
+        titleCover = natoImageOf(titleDocument.querySelector(".manga-info-pic img"));
+        if (titleCover == "") {
+            ogImage = titleDocument.querySelector("meta[property='og:image']");
+            if (ogImage != null) {
+                titleCover = natoAbsolute(ogImage.attributes["content"]);
+            }
+        }
+        chapterGroup = buildChapterGroups({
+            "title": "Chapters",
+            "elements": natoChapters(titleSlug)
+        });
+        return buildConcrete({
+            "uid": titlePath,
+            "title": titleName,
+            "cover": titleCover,
+            "description": natoDescription(titleDocument),
+            "tags": genreNames,
+            "status": titleStatus,
+            "alternativeTitles": alternativeNames,
+            "authors": authorNames,
+            "rating": natoRating(titleDocument),
+            "url": natoBase() + "/" + titlePath,
+            "groups": [chapterGroup]
+        });
     }
-    feedId = feed;
-    if (feedId == null || feedId == "") {
-        feedId = "latest";
+
+    override function getPages(uid, data) {
+        chapterPath = natoPathOf(uid);
+        pageBody = natoGet(natoDefaultBase() + "/" + chapterPath, {}, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Chapter " + chapterPath, false);
+        chapterDocument = createHTMLParser(pageBody);
+        pageLinks = [];
+        pageImages = chapterDocument.querySelectorAll(".container-chapter-reader img");
+        for (pi = 0; pi < pageImages.length; pi++) {
+            pageLink = natoImageOf(pageImages[pi]);
+            if (pageLink != "" && pageLinks.contains(pageLink) == false) {
+                pageLinks.push(pageLink);
+            }
+        }
+        if (pageLinks.isEmpty) {
+            pageLinks = natoScriptPages(pageBody);
+        }
+        if (pageLinks.isEmpty) {
+            throwSourceError("notFound", "MangaNato returned no pages for " + chapterPath);
+        }
+        return buildPages({
+            "uid": chapterPath,
+            "value": pageLinks
+        });
     }
-    genreSlug = natoSelectedGenre(filters);
-    listDocument = null;
-    if (genreSlug == "") {
-        listDocument = natoDocument(natoDefaultBase() + "/manga-list/" + natoFeedList(feedId), {"page": parseString(page)}, "list page " + parseString(page), true);
-    } else {
-        listDocument = natoDocument(natoDefaultBase() + "/genre/" + genreSlug, {"filter": natoFeedOrder(feedId), "page": parseString(page)}, "genre page " + parseString(page), true);
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "User-Agent": natoUserAgent(),
+            "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+            "Referer": natoBase() + "/"
+        };
     }
-    if (listDocument == null) {
-        return [];
-    }
-    return natoGalleryItems(listDocument);
 }
 
 function natoStatus(statusText) {
@@ -410,71 +509,6 @@ function natoChapters(titleSlug) {
     return builtChapters;
 }
 
-function getConcrete(uid, data) {
-    titleSlug = natoSlugOf(uid);
-    titlePath = "manga/" + titleSlug;
-    titleDocument = natoDocument(natoDefaultBase() + "/" + titlePath, {}, "Title " + titleSlug, false);
-    infoBlock = titleDocument.querySelector(".manga-info-text");
-    if (infoBlock == null) {
-        throwSourceError("notFound", "Title " + titleSlug + " is no longer on MangaNato");
-    }
-    titleName = natoText(infoBlock.querySelector("h1"));
-    alternativeNames = [];
-    alternativeElement = infoBlock.querySelector(".story-alternative");
-    if (alternativeElement != null) {
-        alternativeCandidates = natoNames(natoAfterColon(alternativeElement.text), ";");
-        for (an = 0; an < alternativeCandidates.length; an++) {
-            if (alternativeCandidates[an] != titleName) {
-                alternativeNames.push(alternativeCandidates[an]);
-            }
-        }
-    }
-    authorNames = [];
-    titleStatus = statusUndefined();
-    infoRows = infoBlock.querySelectorAll("li");
-    for (ir = 0; ir < infoRows.length; ir++) {
-        rowText = infoRows[ir].text.trim();
-        if (rowText.startsWith("Author")) {
-            authorNames = natoNames(natoAfterColon(rowText), ",");
-        }
-        if (rowText.startsWith("Status")) {
-            titleStatus = natoStatus(natoAfterColon(rowText));
-        }
-    }
-    genreNames = [];
-    genreLinks = infoBlock.querySelectorAll("li.genres a");
-    for (gl = 0; gl < genreLinks.length; gl++) {
-        genreName = natoText(genreLinks[gl]);
-        if (genreName != "" && genreNames.contains(genreName) == false) {
-            genreNames.push(genreName);
-        }
-    }
-    titleCover = natoImageOf(titleDocument.querySelector(".manga-info-pic img"));
-    if (titleCover == "") {
-        ogImage = titleDocument.querySelector("meta[property='og:image']");
-        if (ogImage != null) {
-            titleCover = natoAbsolute(ogImage.attributes["content"]);
-        }
-    }
-    chapterGroup = buildChapterGroups({
-        "title": "Chapters",
-        "elements": natoChapters(titleSlug)
-    });
-    return buildConcrete({
-        "uid": titlePath,
-        "title": titleName,
-        "cover": titleCover,
-        "description": natoDescription(titleDocument),
-        "tags": genreNames,
-        "status": titleStatus,
-        "alternativeTitles": alternativeNames,
-        "authors": authorNames,
-        "rating": natoRating(titleDocument),
-        "url": natoBase() + "/" + titlePath,
-        "groups": [chapterGroup]
-    });
-}
-
 function natoScriptArray(pageBody, variableName) {
     marker = "var " + variableName + " = ";
     markerAt = pageBody.indexOf(marker);
@@ -517,36 +551,4 @@ function natoScriptPages(pageBody) {
         }
     }
     return scriptLinks;
-}
-
-function getPages(uid, data) {
-    chapterPath = natoPathOf(uid);
-    pageBody = natoGet(natoDefaultBase() + "/" + chapterPath, {}, "text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8", "Chapter " + chapterPath, false);
-    chapterDocument = createHTMLParser(pageBody);
-    pageLinks = [];
-    pageImages = chapterDocument.querySelectorAll(".container-chapter-reader img");
-    for (pi = 0; pi < pageImages.length; pi++) {
-        pageLink = natoImageOf(pageImages[pi]);
-        if (pageLink != "" && pageLinks.contains(pageLink) == false) {
-            pageLinks.push(pageLink);
-        }
-    }
-    if (pageLinks.isEmpty) {
-        pageLinks = natoScriptPages(pageBody);
-    }
-    if (pageLinks.isEmpty) {
-        throwSourceError("notFound", "MangaNato returned no pages for " + chapterPath);
-    }
-    return buildPages({
-        "uid": chapterPath,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "User-Agent": natoUserAgent(),
-        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-        "Referer": natoBase() + "/"
-    };
 }
