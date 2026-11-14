@@ -11345,9 +11345,9 @@
     {
       "category": "novel",
       "path": "novel/ficbook",
-      "revision": "a3eb7ed94f77de53",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "80ab784bab9ae8e1",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Ficbook",
         "uid": "852a1d34-baab-4585-90e4-4b3f54b64a8d",
@@ -11355,9 +11355,9 @@
         "type": 2,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "novel"
         ],
@@ -11690,9 +11690,9 @@
     {
       "category": "novel",
       "path": "novel/litnet",
-      "revision": "283eec4c18db6eaa",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "3e6553812aa26248",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "LitNet",
         "uid": "7ea8c185-509b-448d-afd1-87da9fb299b7",
@@ -11700,9 +11700,9 @@
         "type": 2,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "novel"
         ],
@@ -11930,9 +11930,9 @@
     {
       "category": "novel",
       "path": "novel/novel_bin",
-      "revision": "67f96b40a15310d5",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "0782c89f00b2618d",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "NovelBin",
         "uid": "6144f287-2f3c-443f-8bdd-67d459541ae3",
@@ -11940,9 +11940,9 @@
         "type": 2,
         "nsfw": false,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "novel"
         ],
@@ -12059,9 +12059,9 @@
     {
       "category": "novel",
       "path": "novel/ranobe_hub",
-      "revision": "b978dfeebb6b5207",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "17fe48205d742beb",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "RanobeHub",
         "uid": "62644f15-16eb-4a10-aba0-97d6ee437c1a",
@@ -12069,9 +12069,9 @@
         "type": 2,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "novel"
         ],
@@ -12267,9 +12267,9 @@
     {
       "category": "novel",
       "path": "novel/ranobe_lib",
-      "revision": "329385c970aad690",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "586b4a57f861e935",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "RanobeLib",
         "uid": "fac4584c-b2fa-4c35-9556-03ee5d8df8ae",
@@ -12277,9 +12277,9 @@
         "type": 2,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "novel"
         ],
@@ -12801,9 +12801,9 @@
     {
       "category": "novel",
       "path": "novel/royal_road",
-      "revision": "d0d2ec61a63b2ba3",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "4f06df0a75bf3c4f",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Royal Road",
         "uid": "1f15e8e5-f8f6-41df-a06e-269ccf5301c3",
@@ -12811,9 +12811,9 @@
         "type": 2,
         "nsfw": false,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "novel"
         ],
@@ -13130,9 +13130,9 @@
     {
       "category": "novel",
       "path": "novel/rulate",
-      "revision": "e779e6e88da1ad54",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "09ae9fd0412632f6",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Rulate",
         "uid": "c8723b5b-87fd-4cf3-82ca-87107006abd0",
@@ -13141,9 +13141,9 @@
         "nsfw": false,
         "pricing": "partial",
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "novel"
         ],
@@ -13216,9 +13216,9 @@
     {
       "category": "novel",
       "path": "novel/wattpad",
-      "revision": "9cffe78774264fbd",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "95163d2e702235db",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Wattpad",
         "uid": "e5dae570-d837-4547-99ab-c0e035276b09",
@@ -13227,9 +13227,9 @@
         "nsfw": false,
         "pricing": "partial",
         "language": "Multi",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "novel"
         ],
@@ -13394,9 +13394,9 @@
     {
       "category": "audio",
       "path": "audio/knigavuhe",
-      "revision": "4fd1677f83f99546",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "38ac6fc1b92bab40",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Книга в Ухе",
         "uid": "1eb8d4b8-6aef-43d9-9318-0fbbadcac7d1",
@@ -13404,9 +13404,9 @@
         "type": 3,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "audiobook"
         ],
@@ -13438,9 +13438,9 @@
     {
       "category": "audio",
       "path": "audio/librivox",
-      "revision": "4bab742649c30a73",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "7ce7cd4436efb675",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "LibriVox",
         "uid": "5816c4b9-ead7-40b0-88b5-83b9c491c4b2",
@@ -13448,9 +13448,9 @@
         "type": 3,
         "nsfw": false,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "audiobook"
         ],
