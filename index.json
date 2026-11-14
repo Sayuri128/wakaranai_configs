@@ -8259,9 +8259,9 @@
     {
       "category": "anime",
       "path": "anime/anidub",
-      "revision": "c0d944b5b1bbf5bd",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "87cadba4002de4e5",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "AniDub",
         "uid": "ad3894da-76f5-4911-959f-09b5f7aec876",
@@ -8269,9 +8269,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime",
           "series",
@@ -8319,9 +8319,9 @@
     {
       "category": "anime",
       "path": "anime/anihub",
-      "revision": "63f584b32b5b9022",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "f9dbd7cc5a726e86",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "AniHub",
         "uid": "2b3cf19f-1c68-4924-b020-bd6251cb4e75",
@@ -8329,9 +8329,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Українська",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime"
         ],
@@ -8567,9 +8567,9 @@
     {
       "category": "anime",
       "path": "anime/anilibria",
-      "revision": "71450e5d3781ed04",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "1dbe716c10862cc6",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "AniLibria",
         "uid": "60a00e2e-b734-4458-93cd-ff2a98bc2e70",
@@ -8577,9 +8577,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime"
         ],
@@ -8827,9 +8827,9 @@
     {
       "category": "anime",
       "path": "anime/anime365",
-      "revision": "a150814939050afd",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "96964489c40ec91d",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Anime365",
         "uid": "fede16a2-16a9-4b1e-9248-17ecb80b12fa",
@@ -8838,9 +8838,9 @@
         "nsfw": false,
         "pricing": "paid",
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime"
         ],
@@ -9189,9 +9189,9 @@
     {
       "category": "anime",
       "path": "anime/anime_lib",
-      "revision": "ad073a44788c4ed9",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "5174823181ba4f0a",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "AnimeLib",
         "uid": "069dd98f-dbc0-414b-8376-4a1d37d4e376",
@@ -9199,9 +9199,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime"
         ],
@@ -9489,9 +9489,9 @@
     {
       "category": "anime",
       "path": "anime/animedia",
-      "revision": "55c34a8cc349e706",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "7fd4fa6c7eda362a",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Animedia",
         "uid": "1c4d9ebc-6caf-4b85-a380-803c8c39585a",
@@ -9499,9 +9499,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime"
         ],
@@ -9537,9 +9537,9 @@
     {
       "category": "anime",
       "path": "anime/animego",
-      "revision": "556d22093cdc0a11",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "a311709b17619f65",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "AnimeGO",
         "uid": "326870f6-4ba9-4a55-8b9e-38fa4f156cfd",
@@ -9547,9 +9547,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime"
         ],
@@ -9779,9 +9779,9 @@
     {
       "category": "anime",
       "path": "anime/animeon",
-      "revision": "3ed11ecb879875af",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "4d79abbb2a9a7085",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "AnimeON",
         "uid": "5d6d4fc6-6b74-4668-bc94-5097e8270a9c",
@@ -9789,9 +9789,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Українська",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime"
         ],
@@ -10025,9 +10025,9 @@
     {
       "category": "anime",
       "path": "anime/animeua_club",
-      "revision": "659de2323e09f79f",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "8c253341fe99c525",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "AnimeUA",
         "uid": "3be3cbc6-6813-4306-bf27-577096ce7260",
@@ -10035,9 +10035,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Українська",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime"
         ],
@@ -10129,9 +10129,9 @@
     {
       "category": "anime",
       "path": "anime/animevost",
-      "revision": "648878e0d1eb88f8",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "f558b100d8f41f1e",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "AnimeVost",
         "uid": "6392d511-7799-47ad-8340-6e9771b6b614",
@@ -10139,9 +10139,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime"
         ],
@@ -10307,9 +10307,9 @@
     {
       "category": "anime",
       "path": "anime/anitube_in_ua",
-      "revision": "23cf73cf5dbcba45",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "2dc48b0bdfec5dd1",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Anitube.in.ua",
         "uid": "6ca5a587-28ad-4bc2-8d67-bc038e60e4d2",
@@ -10317,9 +10317,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Українська",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "filters": [],
         "protectorConfig": {
           "pingUrl": "https://anitube.in.ua/anime/",
@@ -10383,9 +10383,9 @@
     {
       "category": "anime",
       "path": "anime/bambooua",
-      "revision": "087f01e6969a8ac3",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "9a0c4f52272504e9",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "BambooUA",
         "uid": "b44bd62a-a6f5-43ae-8c3b-d822dbf13a18",
@@ -10393,9 +10393,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Українська",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "pricing": "partial",
         "contentKinds": [
           "series",
@@ -10563,8 +10563,9 @@
     {
       "category": "anime",
       "path": "anime/cikava_ideya",
-      "revision": "8bd5615cdb8b64a1",
-      "apiVersion": 1,
+      "revision": "31ac56fa7982252f",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Цікава Ідея",
         "uid": "7c6bf45d-0eb2-4be9-8e37-8d59fdc7b3a1",
@@ -10572,7 +10573,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Українська",
-        "version": 1,
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "movie",
           "series",
@@ -10606,9 +10609,9 @@
     {
       "category": "anime",
       "path": "anime/jellyfin",
-      "revision": "b3cfd23e9c6bb4ce",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "06e518a5028b1a08",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Jellyfin",
         "uid": "edc7e065-948e-457f-9dce-1402c1ba7022",
@@ -10617,9 +10620,9 @@
         "nsfw": false,
         "sourceType": "self-hosted",
         "language": "Multi",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime",
           "movie",
@@ -10821,9 +10824,9 @@
     {
       "category": "anime",
       "path": "anime/kinoukr",
-      "revision": "e9adf9ac311d75bd",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "f74e9186f9e73a15",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "KinoUkr",
         "uid": "832b470f-a674-450f-bd8e-da2348581373",
@@ -10831,9 +10834,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Українська",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "movie",
           "series",
@@ -10873,8 +10876,9 @@
     {
       "category": "anime",
       "path": "anime/uaflix",
-      "revision": "eb2748d239a6aecf",
-      "apiVersion": 1,
+      "revision": "9559ae9303117aa3",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "UAFlix",
         "uid": "222f5f03-cceb-486d-bba2-531fb406d5e9",
@@ -10882,7 +10886,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Українська",
-        "version": 1,
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "movie",
           "series",
@@ -10919,9 +10925,9 @@
     {
       "category": "anime",
       "path": "anime/unimay",
-      "revision": "d01acb268403bb01",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "119201287f8b3947",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Unimay",
         "uid": "d0b5e43e-83ef-4d14-ac62-020f26cd0bc5",
@@ -10929,9 +10935,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Українська",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime"
         ],
@@ -10949,9 +10955,9 @@
     {
       "category": "anime",
       "path": "anime/yummyanime",
-      "revision": "75a47b9f0d6602d9",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "1320621ff553a495",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "YummyAnime",
         "uid": "8b628996-40d8-4c72-ac5e-acb6a6fc15c1",
@@ -10959,9 +10965,9 @@
         "type": 1,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "anime"
         ],
