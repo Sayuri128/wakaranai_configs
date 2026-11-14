@@ -511,22 +511,98 @@ function dynastyHasFilters(filters) {
     return filters.length > 0;
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    searchText = "";
-    if (query != null) {
-        searchText = parseString(query).trim();
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        searchText = "";
+        if (query != null) {
+            searchText = parseString(query).trim();
+        }
+        galleryPage = page;
+        if (galleryPage == null || galleryPage < 1) {
+            galleryPage = 1;
+        }
+        if (searchText != "" || dynastyHasFilters(filters)) {
+            return dynastySearchGallery(galleryPage, searchText, filters);
+        }
+        if (feed != null && dynastyDirectoryKinds().contains(feed)) {
+            return dynastyDirectoryGallery(feed, galleryPage);
+        }
+        return dynastyLatestGallery(galleryPage);
     }
-    galleryPage = page;
-    if (galleryPage == null || galleryPage < 1) {
-        galleryPage = 1;
+
+    override function getConcrete(uid, data) {
+        titleUid = dynastyUidFromPath(uid);
+        titleKind = titleUid.split("/")[0];
+        if (titleUid.indexOf("/") < 0 || dynastyTitleKinds().contains(titleKind) == false) {
+            throwSourceError("notFound", titleUid + " is not a Dynasty Scans title");
+        }
+        if (titleKind == "chapters") {
+            return dynastyChapterConcrete(titleUid);
+        }
+        titleInfo = dynastyJson("/" + titleUid + ".json", titleUid);
+        titleTags = titleInfo["tags"];
+        titleCover = dynastyAbsolute(titleInfo["cover"]);
+        dynastyRememberCover(titleUid, titleCover);
+        alternativeNames = [];
+        aliasList = titleInfo["aliases"];
+        if (aliasList != null) {
+            for (an = 0; an < aliasList.length; an = an + 1) {
+                if (aliasList[an] != null && aliasList[an] != "" && alternativeNames.contains(aliasList[an]) == false) {
+                    alternativeNames.push(aliasList[an]);
+                }
+            }
+        }
+        titleTagNames = dynastyTagNames(titleTags, "General");
+        pairingNames = dynastyTagNames(titleTags, "Pairing");
+        for (pn = 0; pn < pairingNames.length; pn = pn + 1) {
+            if (titleTagNames.contains(pairingNames[pn]) == false) {
+                titleTagNames.push(pairingNames[pn]);
+            }
+        }
+        titleName = titleInfo["name"];
+        if (titleName == null || titleName == "") {
+            titleName = titleUid;
+        }
+        return buildConcrete({
+            "uid": titleUid,
+            "title": titleName,
+            "cover": titleCover,
+            "description": dynastyPlainText(titleInfo["description"]),
+            "tags": titleTagNames,
+            "status": dynastyStatus(titleTags),
+            "alternativeTitles": alternativeNames,
+            "authors": dynastyTagNames(titleTags, "Author"),
+            "url": dynastyBase() + "/" + titleUid,
+            "groups": dynastyChapterGroups(dynastyAllTaggings(titleInfo, titleUid))
+        });
     }
-    if (searchText != "" || dynastyHasFilters(filters)) {
-        return dynastySearchGallery(galleryPage, searchText, filters);
+
+    override function getPages(uid, data) {
+        chapterPermalink = dynastyUidFromPath(uid);
+        if (chapterPermalink.startsWith("chapters/")) {
+            chapterPermalink = chapterPermalink.substring(9);
+        }
+        chapterInfo = dynastyJson("/chapters/" + chapterPermalink + ".json", "chapter " + chapterPermalink);
+        chapterPages = chapterInfo["pages"];
+        if (chapterPages == null || chapterPages.isEmpty) {
+            throwSourceError("notFound", "Dynasty Scans has no pages for chapter " + chapterPermalink);
+        }
+        pageLinks = [];
+        for (cp = 0; cp < chapterPages.length; cp = cp + 1) {
+            pageLink = dynastyAbsolute(chapterPages[cp]["url"]);
+            if (pageLink != "") {
+                pageLinks.push(pageLink);
+            }
+        }
+        return buildPages({
+            "uid": chapterPermalink,
+            "value": pageLinks
+        });
     }
-    if (feed != null && dynastyDirectoryKinds().contains(feed)) {
-        return dynastyDirectoryGallery(feed, galleryPage);
+
+    override function getImageHeaders(uid, data) {
+        return dynastyHeaders();
     }
-    return dynastyLatestGallery(galleryPage);
 }
 
 function dynastyVolumeNumber(headerText) {
@@ -703,78 +779,4 @@ function dynastyChapterConcrete(titleUid) {
         "url": dynastyBase() + "/" + titleUid,
         "groups": [buildChapterGroups({"title": "Chapter", "elements": [singleChapter]})]
     });
-}
-
-function getConcrete(uid, data) {
-    titleUid = dynastyUidFromPath(uid);
-    titleKind = titleUid.split("/")[0];
-    if (titleUid.indexOf("/") < 0 || dynastyTitleKinds().contains(titleKind) == false) {
-        throwSourceError("notFound", titleUid + " is not a Dynasty Scans title");
-    }
-    if (titleKind == "chapters") {
-        return dynastyChapterConcrete(titleUid);
-    }
-    titleInfo = dynastyJson("/" + titleUid + ".json", titleUid);
-    titleTags = titleInfo["tags"];
-    titleCover = dynastyAbsolute(titleInfo["cover"]);
-    dynastyRememberCover(titleUid, titleCover);
-    alternativeNames = [];
-    aliasList = titleInfo["aliases"];
-    if (aliasList != null) {
-        for (an = 0; an < aliasList.length; an = an + 1) {
-            if (aliasList[an] != null && aliasList[an] != "" && alternativeNames.contains(aliasList[an]) == false) {
-                alternativeNames.push(aliasList[an]);
-            }
-        }
-    }
-    titleTagNames = dynastyTagNames(titleTags, "General");
-    pairingNames = dynastyTagNames(titleTags, "Pairing");
-    for (pn = 0; pn < pairingNames.length; pn = pn + 1) {
-        if (titleTagNames.contains(pairingNames[pn]) == false) {
-            titleTagNames.push(pairingNames[pn]);
-        }
-    }
-    titleName = titleInfo["name"];
-    if (titleName == null || titleName == "") {
-        titleName = titleUid;
-    }
-    return buildConcrete({
-        "uid": titleUid,
-        "title": titleName,
-        "cover": titleCover,
-        "description": dynastyPlainText(titleInfo["description"]),
-        "tags": titleTagNames,
-        "status": dynastyStatus(titleTags),
-        "alternativeTitles": alternativeNames,
-        "authors": dynastyTagNames(titleTags, "Author"),
-        "url": dynastyBase() + "/" + titleUid,
-        "groups": dynastyChapterGroups(dynastyAllTaggings(titleInfo, titleUid))
-    });
-}
-
-function getPages(uid, data) {
-    chapterPermalink = dynastyUidFromPath(uid);
-    if (chapterPermalink.startsWith("chapters/")) {
-        chapterPermalink = chapterPermalink.substring(9);
-    }
-    chapterInfo = dynastyJson("/chapters/" + chapterPermalink + ".json", "chapter " + chapterPermalink);
-    chapterPages = chapterInfo["pages"];
-    if (chapterPages == null || chapterPages.isEmpty) {
-        throwSourceError("notFound", "Dynasty Scans has no pages for chapter " + chapterPermalink);
-    }
-    pageLinks = [];
-    for (cp = 0; cp < chapterPages.length; cp = cp + 1) {
-        pageLink = dynastyAbsolute(chapterPages[cp]["url"]);
-        if (pageLink != "") {
-            pageLinks.push(pageLink);
-        }
-    }
-    return buildPages({
-        "uid": chapterPermalink,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid, data) {
-    return dynastyHeaders();
 }
