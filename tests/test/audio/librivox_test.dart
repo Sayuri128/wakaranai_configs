@@ -31,10 +31,10 @@ void main() {
   });
 
   group('config', () {
-    test('is an audio extension for the first app release with audiobooks', () {
+    test('is an audio extension on api 3', () {
       expect(config.type, ConfigInfoType.AUDIO);
-      expect(config.apiVersion, 2);
-      expect(config.minAppVersion, '1.0.0');
+      expect(config.apiVersion, 3);
+      expect(config.minAppVersion, '1.1.0');
       expect(config.contentKinds, ['audiobook']);
       expect(config.feeds.map((feed) => feed.id), ['latest', 'catalog']);
     });

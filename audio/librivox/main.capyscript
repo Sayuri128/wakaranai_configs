@@ -75,18 +75,81 @@ function librivoxGalleryParams(galleryPage, gallerySize) {
     };
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    size = librivoxPageSizeOf(pageSize);
-    if (query != null && query.trim() != "") {
-        return librivoxSearch(page, query.trim(), size);
+class Extension extends AudioSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        size = librivoxPageSizeOf(pageSize);
+        if (query != null && query.trim() != "") {
+            return librivoxSearch(page, query.trim(), size);
+        }
+        params = librivoxGalleryParams(page, size);
+        if (feed == "" || feed == "latest") {
+            params["sort_field"] = "id";
+            params["sort_order"] = "desc";
+            params["since"] = "1";
+        }
+        return librivoxGalleryItems(librivoxRequest(params, "catalog"));
     }
-    params = librivoxGalleryParams(page, size);
-    if (feed == "" || feed == "latest") {
-        params["sort_field"] = "id";
-        params["sort_order"] = "desc";
-        params["since"] = "1";
+
+    override function getConcrete(uid, data) {
+        books = librivoxRequest({
+            "format": "json",
+            "id": uid,
+            "extended": "1",
+            "coverart": "1"
+        }, "audiobook " + uid);
+        if (books.length == 0) {
+            throwSourceError("notFound", "LibriVox has no audiobook " + uid);
+        }
+        book = books[0];
+        tags = librivoxGenres(book["genres"]);
+        language = librivoxText(book["language"]);
+        if (language != "") {
+            tags.push(language);
+        }
+        return buildConcrete({
+            "uid": uid,
+            "cover": librivoxHttps(book["coverart_jpg"]),
+            "title": librivoxText(book["title"]),
+            "description": librivoxPlainText(book["description"]),
+            "tags": tags,
+            "groups": [buildChapterGroups({
+                "title": "Sections",
+                "elements": librivoxSections(uid, book["sections"])
+            })],
+            "status": statusReleased(),
+            "alternativeTitles": [],
+            "authors": librivoxAuthorNames(book["authors"]),
+            "url": librivoxText(book["url_librivox"])
+        });
     }
-    return librivoxGalleryItems(librivoxRequest(params, "catalog"));
+
+    override function getAudioSources(uid, data) {
+        lowUrl = librivoxHttps(data["url"]);
+        if (lowUrl == "") {
+            return [];
+        }
+        playtime = librivoxText(data["playtime"]);
+        low = buildAudioSource({
+            "url": lowUrl,
+            "format": "mp3",
+            "quality": "64 kbps",
+            "duration": playtime
+        });
+        if (lowUrl.endsWith("_64kb.mp3") == false) {
+            return [low];
+        }
+        highUrl = lowUrl.substring(0, lowUrl.length - 9) + ".mp3";
+        high = buildAudioSource({
+            "url": highUrl,
+            "format": "mp3",
+            "quality": "128 kbps",
+            "duration": playtime
+        });
+        if (getPreference("quality") == "128") {
+            return [high, low];
+        }
+        return [low, high];
+    }
 }
 
 function librivoxSearch(searchPage, searchQuery, searchSize) {
@@ -209,39 +272,6 @@ function librivoxGenres(genreList) {
     return genres;
 }
 
-function getConcrete(uid, data) {
-    books = librivoxRequest({
-        "format": "json",
-        "id": uid,
-        "extended": "1",
-        "coverart": "1"
-    }, "audiobook " + uid);
-    if (books.length == 0) {
-        throwSourceError("notFound", "LibriVox has no audiobook " + uid);
-    }
-    book = books[0];
-    tags = librivoxGenres(book["genres"]);
-    language = librivoxText(book["language"]);
-    if (language != "") {
-        tags.push(language);
-    }
-    return buildConcrete({
-        "uid": uid,
-        "cover": librivoxHttps(book["coverart_jpg"]),
-        "title": librivoxText(book["title"]),
-        "description": librivoxPlainText(book["description"]),
-        "tags": tags,
-        "groups": [buildChapterGroups({
-            "title": "Sections",
-            "elements": librivoxSections(uid, book["sections"])
-        })],
-        "status": statusReleased(),
-        "alternativeTitles": [],
-        "authors": librivoxAuthorNames(book["authors"]),
-        "url": librivoxText(book["url_librivox"])
-    });
-}
-
 function librivoxSections(bookUid, sectionList) {
     tracks = [];
     if (sectionList == null) {
@@ -285,32 +315,4 @@ function librivoxReaders(readerList) {
         }
     }
     return readers.join(", ");
-}
-
-function getAudioSources(uid, data) {
-    lowUrl = librivoxHttps(data["url"]);
-    if (lowUrl == "") {
-        return [];
-    }
-    playtime = librivoxText(data["playtime"]);
-    low = buildAudioSource({
-        "url": lowUrl,
-        "format": "mp3",
-        "quality": "64 kbps",
-        "duration": playtime
-    });
-    if (lowUrl.endsWith("_64kb.mp3") == false) {
-        return [low];
-    }
-    highUrl = lowUrl.substring(0, lowUrl.length - 9) + ".mp3";
-    high = buildAudioSource({
-        "url": highUrl,
-        "format": "mp3",
-        "quality": "128 kbps",
-        "duration": playtime
-    });
-    if (getPreference("quality") == "128") {
-        return [high, low];
-    }
-    return [low, high];
 }
