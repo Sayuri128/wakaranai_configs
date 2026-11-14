@@ -369,40 +369,174 @@ function titleStatusOf(siteStatus) {
     return statusUndefined();
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    pageNumber = page;
-    if (pageNumber == null || pageNumber < 1) {
-        pageNumber = 1;
-    }
-    galleryUrl = buildCatalogueUrl(query, filters, feed);
-    wantedCount = pageNumber * cataloguePageSize();
-    firstIndex = wantedCount - cataloguePageSize();
-    cards = readCatalogue(galleryUrl, wantedCount, pageNumber);
-    items = [];
-    for (ci = firstIndex; ci < cards.length; ci = ci + 1) {
-        if (ci >= wantedCount) {
-            continue;
+class Extension extends AnimeSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        pageNumber = page;
+        if (pageNumber == null || pageNumber < 1) {
+            pageNumber = 1;
         }
-        card = cards[ci];
-        cardUid = card["uid"];
-        cardTitle = card["title"];
-        cardCover = card["cover"];
-        cardSubtitle = card["original"];
-        if (cardSubtitle == "") {
-            cardSubtitle = null;
+        galleryUrl = buildCatalogueUrl(query, filters, feed);
+        wantedCount = pageNumber * cataloguePageSize();
+        firstIndex = wantedCount - cataloguePageSize();
+        cards = readCatalogue(galleryUrl, wantedCount, pageNumber);
+        items = [];
+        for (ci = firstIndex; ci < cards.length; ci = ci + 1) {
+            if (ci >= wantedCount) {
+                continue;
+            }
+            card = cards[ci];
+            cardUid = card["uid"];
+            cardTitle = card["title"];
+            cardCover = card["cover"];
+            cardSubtitle = card["original"];
+            if (cardSubtitle == "") {
+                cardSubtitle = null;
+            }
+            items.push(buildGallery({
+                "uid": cardUid,
+                "title": cardTitle,
+                "cover": cardCover,
+                "data": {"cover": cardCover, "title": cardTitle},
+                "status": titleStatusOf(card["status"]),
+                "subtitle": cardSubtitle,
+                "year": card["year"],
+                "rating": card["rating"]
+            }));
         }
-        items.push(buildGallery({
-            "uid": cardUid,
-            "title": cardTitle,
-            "cover": cardCover,
-            "data": {"cover": cardCover, "title": cardTitle},
-            "status": titleStatusOf(card["status"]),
-            "subtitle": cardSubtitle,
-            "year": card["year"],
-            "rating": card["rating"]
-        }));
+        return items;
     }
-    return items;
+
+    override function getConcrete(uid, data) {
+        titleUid = uid;
+        titleData = data;
+        if (titleData == null) {
+            titleData = {};
+        }
+        titlePageUrl = siteOrigin() + "/anime/" + titleUid;
+        titleResponse = loadSitePage(titlePageUrl);
+        checkPageStatus(titleResponse, titleUid, true);
+        titleState = readTitleState();
+        if (titleState == null) {
+            throwSourceError("sourceDown", "anihub.in.ua did not render the title page (" + titleUid + ")");
+        }
+        if (titleState["missing"] == true) {
+            throwSourceError("notFound", titleUid + " is no longer on anihub.in.ua");
+        }
+        titleDetails = titleState["details"];
+        if (titleDetails == null) {
+            throwSourceError("sourceDown", "anihub.in.ua did not render the title page (" + titleUid + ")");
+        }
+
+        episodeGroups = [];
+        rawGroups = titleState["groups"];
+        if (rawGroups == null) {
+            rawGroups = [];
+        }
+        for (gi = 0; gi < rawGroups.length; gi = gi + 1) {
+            rawGroup = rawGroups[gi];
+            rawVideos = rawGroup["videos"];
+            if (rawVideos == null) {
+                continue;
+            }
+            groupVideos = [];
+            for (vi = 0; vi < rawVideos.length; vi = vi + 1) {
+                rawVideo = rawVideos[vi];
+                episodeSrc = rawVideo["src"];
+                groupVideos.push(buildAnimeVideo({
+                    "uid": episodeSrc,
+                    "src": episodeSrc,
+                    "title": rawVideo["title"],
+                    "timestamp": null,
+                    "type": typeIframe(),
+                    "data": rawVideo,
+                    "number": rawVideo["number"],
+                    "season": rawVideo["season"]
+                }));
+            }
+            if (groupVideos.isEmpty) {
+                continue;
+            }
+            episodeGroups.push(buildAnimeVideoGroup({
+                "title": rawGroup["title"],
+                "videos": groupVideos
+            }));
+        }
+
+        concreteTitle = titleDetails["title"];
+        if (concreteTitle == null || concreteTitle == "") {
+            concreteTitle = titleData["title"];
+        }
+        if (concreteTitle == null) {
+            concreteTitle = titleUid;
+        }
+        concreteCover = titleDetails["poster"];
+        if (concreteCover == null || concreteCover == "") {
+            concreteCover = titleData["cover"];
+        }
+        if (concreteCover == null) {
+            concreteCover = "";
+        }
+        concreteDescription = titleDetails["description"];
+        if (concreteDescription == null) {
+            concreteDescription = "";
+        }
+        concreteTags = titleDetails["tags"];
+        if (concreteTags == null) {
+            concreteTags = [];
+        }
+        concreteAlternatives = titleDetails["alternatives"];
+        if (concreteAlternatives == null) {
+            concreteAlternatives = [];
+        }
+        concreteStudios = titleDetails["studios"];
+        if (concreteStudios == null) {
+            concreteStudios = [];
+        }
+
+        return buildConcrete({
+            "uid": titleUid,
+            "cover": concreteCover,
+            "title": concreteTitle,
+            "alternativeTitles": concreteAlternatives,
+            "status": titleStatusOf(titleDetails["status"]),
+            "groups": episodeGroups,
+            "tags": concreteTags,
+            "description": concreteDescription,
+            "authors": concreteStudios,
+            "year": titleDetails["year"],
+            "rating": titleDetails["rating"],
+            "url": titlePageUrl
+        });
+    }
+
+    function getVideoSources(uid, src, data) {
+        sources = [];
+        try {
+            embedUrl = normalizeEmbedUrl(src);
+            host = embedHost(embedUrl);
+            if (host == "") {
+                sources = [];
+            } else if (host.contains("fenixplay.")) {
+                sources = resolveFenixSources(embedUrl);
+            } else if (host.contains("moonanime.")) {
+                sources = resolveMoonanimeSources(embedUrl);
+            } else if (host.contains("ashdi.")) {
+                sources = resolvePlayerjsSources(embedUrl);
+            } else {
+                sources = [];
+            }
+        } catch (e) {
+            sources = [];
+        }
+        if (sources == null) {
+            sources = [];
+        }
+        return labelSourcesWithDub(sources, data);
+    }
+
+    override function passProtector(body, headers, cookies) {
+        return null;
+    }
 }
 
 function readGroupPreferences() {
@@ -769,134 +903,6 @@ function readTitleState() {
         }
     }
     return stateResult;
-}
-
-function getConcrete(uid, data) {
-    titleUid = uid;
-    titleData = data;
-    if (titleData == null) {
-        titleData = {};
-    }
-    titlePageUrl = siteOrigin() + "/anime/" + titleUid;
-    titleResponse = loadSitePage(titlePageUrl);
-    checkPageStatus(titleResponse, titleUid, true);
-    titleState = readTitleState();
-    if (titleState == null) {
-        throwSourceError("sourceDown", "anihub.in.ua did not render the title page (" + titleUid + ")");
-    }
-    if (titleState["missing"] == true) {
-        throwSourceError("notFound", titleUid + " is no longer on anihub.in.ua");
-    }
-    titleDetails = titleState["details"];
-    if (titleDetails == null) {
-        throwSourceError("sourceDown", "anihub.in.ua did not render the title page (" + titleUid + ")");
-    }
-
-    episodeGroups = [];
-    rawGroups = titleState["groups"];
-    if (rawGroups == null) {
-        rawGroups = [];
-    }
-    for (gi = 0; gi < rawGroups.length; gi = gi + 1) {
-        rawGroup = rawGroups[gi];
-        rawVideos = rawGroup["videos"];
-        if (rawVideos == null) {
-            continue;
-        }
-        groupVideos = [];
-        for (vi = 0; vi < rawVideos.length; vi = vi + 1) {
-            rawVideo = rawVideos[vi];
-            episodeSrc = rawVideo["src"];
-            groupVideos.push(buildAnimeVideo({
-                "uid": episodeSrc,
-                "src": episodeSrc,
-                "title": rawVideo["title"],
-                "timestamp": null,
-                "type": typeIframe(),
-                "data": rawVideo,
-                "number": rawVideo["number"],
-                "season": rawVideo["season"]
-            }));
-        }
-        if (groupVideos.isEmpty) {
-            continue;
-        }
-        episodeGroups.push(buildAnimeVideoGroup({
-            "title": rawGroup["title"],
-            "videos": groupVideos
-        }));
-    }
-
-    concreteTitle = titleDetails["title"];
-    if (concreteTitle == null || concreteTitle == "") {
-        concreteTitle = titleData["title"];
-    }
-    if (concreteTitle == null) {
-        concreteTitle = titleUid;
-    }
-    concreteCover = titleDetails["poster"];
-    if (concreteCover == null || concreteCover == "") {
-        concreteCover = titleData["cover"];
-    }
-    if (concreteCover == null) {
-        concreteCover = "";
-    }
-    concreteDescription = titleDetails["description"];
-    if (concreteDescription == null) {
-        concreteDescription = "";
-    }
-    concreteTags = titleDetails["tags"];
-    if (concreteTags == null) {
-        concreteTags = [];
-    }
-    concreteAlternatives = titleDetails["alternatives"];
-    if (concreteAlternatives == null) {
-        concreteAlternatives = [];
-    }
-    concreteStudios = titleDetails["studios"];
-    if (concreteStudios == null) {
-        concreteStudios = [];
-    }
-
-    return buildConcrete({
-        "uid": titleUid,
-        "cover": concreteCover,
-        "title": concreteTitle,
-        "alternativeTitles": concreteAlternatives,
-        "status": titleStatusOf(titleDetails["status"]),
-        "groups": episodeGroups,
-        "tags": concreteTags,
-        "description": concreteDescription,
-        "authors": concreteStudios,
-        "year": titleDetails["year"],
-        "rating": titleDetails["rating"],
-        "url": titlePageUrl
-    });
-}
-
-function getVideoSources(uid, src, data) {
-    sources = [];
-    try {
-        embedUrl = normalizeEmbedUrl(src);
-        host = embedHost(embedUrl);
-        if (host == "") {
-            sources = [];
-        } else if (host.contains("fenixplay.")) {
-            sources = resolveFenixSources(embedUrl);
-        } else if (host.contains("moonanime.")) {
-            sources = resolveMoonanimeSources(embedUrl);
-        } else if (host.contains("ashdi.")) {
-            sources = resolvePlayerjsSources(embedUrl);
-        } else {
-            sources = [];
-        }
-    } catch (e) {
-        sources = [];
-    }
-    if (sources == null) {
-        sources = [];
-    }
-    return labelSourcesWithDub(sources, data);
 }
 
 function labelSourcesWithDub(unlabeledSources, episodeData) {
@@ -1543,16 +1549,4 @@ function resolveMoonanimeSources(moonPageUrl) {
         });
     }
     return moonSources;
-}
-
-function getImageHeaders(uid) {
-    return {};
-}
-
-function passProtector(body, headers, cookies) {
-    return null;
-}
-
-function passWebBrowserInterceptorController(controller) {
-    registerInterceptorController(controller);
 }
