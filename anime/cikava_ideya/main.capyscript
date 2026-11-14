@@ -120,37 +120,148 @@ function selectedSection(galleryFilters) {
     return "";
 }
 
-function getGallery(page, query, filters) {
-    searchText = "";
-    if (query != null) {
-        searchText = query.trim();
-    }
-    if (searchText != "") {
-        searchBody = fetchSitePage(ideyaBaseUrl() + "/index.php", {
-            "do": "search",
-            "subaction": "search",
-            "story": searchText,
-            "search_start": parseString(page),
-            "full_search": "0"
-        }, "search", true);
-        if (searchBody == null) {
+class Extension extends AnimeSource {
+    override function getGallery(page, query, filters) {
+        searchText = "";
+        if (query != null) {
+            searchText = query.trim();
+        }
+        if (searchText != "") {
+            searchBody = fetchSitePage(ideyaBaseUrl() + "/index.php", {
+                "do": "search",
+                "subaction": "search",
+                "story": searchText,
+                "search_start": parseString(page),
+                "full_search": "0"
+            }, "search", true);
+            if (searchBody == null) {
+                return [];
+            }
+            return parseListing(createHTMLParser(searchBody));
+        }
+        section = selectedSection(filters);
+        if (section == "") {
+            section = "lastnews";
+        }
+        listUrl = ideyaBaseUrl() + "/" + section + "/";
+        if (page > 1) {
+            listUrl = listUrl + "page/" + parseString(page) + "/";
+        }
+        listBody = fetchSitePage(listUrl, {}, "gallery page " + parseString(page), true);
+        if (listBody == null) {
             return [];
         }
-        return parseListing(createHTMLParser(searchBody));
+        return parseListing(createHTMLParser(listBody));
     }
-    section = selectedSection(filters);
-    if (section == "") {
-        section = "lastnews";
+
+    override function getConcrete(uid, data) {
+        titlePath = uid;
+        titleUrl = absoluteUrl(titlePath);
+        titleBody = fetchSitePage(titleUrl, {}, titlePath, false);
+        titleDocument = createHTMLParser(titleBody);
+
+        mainTitle = readElementText(titleDocument, ".fright h1");
+        if (mainTitle == null) {
+            mainTitle = readElementText(titleDocument, "h1");
+        }
+        if (mainTitle == null && data != null) {
+            mainTitle = data["title"];
+        }
+        if (mainTitle == null) {
+            mainTitle = titlePath;
+        }
+        otherTitles = [];
+        originalTitle = readElementText(titleDocument, ".foriginal");
+        if (originalTitle != null) {
+            otherTitles.push(originalTitle);
+        }
+
+        posterUrl = "";
+        posterImage = titleDocument.querySelector(".fposter img");
+        if (posterImage != null) {
+            posterSource = posterImage.attributes["src"];
+            if (posterSource != null) {
+                posterUrl = absoluteUrl(posterSource);
+            }
+        }
+        if (posterUrl == "" && data != null) {
+            if (data["cover"] != null) {
+                posterUrl = data["cover"];
+            }
+        }
+
+        descriptionText = readElementText(titleDocument, ".fdesc");
+        if (descriptionText == null) {
+            descriptionText = "";
+        }
+
+        episodeLayout = buildEpisodeGroups(titleDocument, titleBody, titlePath, mainTitle);
+        titleStatus = statusUndefined();
+        if (episodeLayout["movie"] == true) {
+            titleStatus = statusReleased();
+        }
+
+        return buildConcrete({
+            "uid": titlePath,
+            "cover": posterUrl,
+            "title": mainTitle,
+            "alternativeTitles": otherTitles,
+            "description": descriptionText,
+            "tags": readGenres(titleDocument),
+            "status": titleStatus,
+            "groups": episodeLayout["groups"],
+            "authors": splitList(infoValue(titleDocument, "Режисер:"), ","),
+            "year": infoValue(titleDocument, "Рік:"),
+            "url": titleUrl
+        });
     }
-    listUrl = ideyaBaseUrl() + "/" + section + "/";
-    if (page > 1) {
-        listUrl = listUrl + "page/" + parseString(page) + "/";
+
+    function getVideoSources(uid, src, data) {
+        episodePlayers = [];
+        if (data != null) {
+            if (data["players"] != null) {
+                episodePlayers = data["players"];
+            }
+        }
+        if (episodePlayers.isEmpty) {
+            episodePlayers = [{"label": "", "url": src}];
+        }
+        episodeDub = "";
+        if (data != null) {
+            if (data["dub"] != null) {
+                episodeDub = data["dub"];
+            }
+        }
+        resolvedSources = [];
+        for (ep = 0; ep < episodePlayers.length; ep = ep + 1) {
+            playerEntry = episodePlayers[ep];
+            playerSources = [];
+            try {
+                playerSources = resolvePlayerjsSources(playerEntry["url"]);
+            } catch (e) {
+                playerSources = [];
+            }
+            playerAudio = episodeDub;
+            if (playerAudio == "" && episodePlayers.length > 1) {
+                playerAudio = playerEntry["label"];
+                if (playerAudio == null || playerAudio == "") {
+                    playerAudio = "Плеєр " + parseString(ep + 1);
+                }
+            }
+            for (ps = 0; ps < playerSources.length; ps = ps + 1) {
+                playerSource = playerSources[ps];
+                if (playerAudio != "") {
+                    playerSource["audioLabel"] = playerAudio;
+                }
+                resolvedSources.push(playerSource);
+            }
+        }
+        return resolvedSources;
     }
-    listBody = fetchSitePage(listUrl, {}, "gallery page " + parseString(page), true);
-    if (listBody == null) {
-        return [];
+
+    override function getImageHeaders(uid) {
+        return {"Referer": "https://cikava-ideya.top/"};
     }
-    return parseListing(createHTMLParser(listBody));
 }
 
 function parseListing(listDocument) {
@@ -225,68 +336,6 @@ function readGenres(genreRoot) {
     }
     genreText = genreText.replaceAll(" — ", ",").replaceAll("—", ",");
     return splitList(genreText, ",");
-}
-
-function getConcrete(uid, data) {
-    titlePath = uid;
-    titleUrl = absoluteUrl(titlePath);
-    titleBody = fetchSitePage(titleUrl, {}, titlePath, false);
-    titleDocument = createHTMLParser(titleBody);
-
-    mainTitle = readElementText(titleDocument, ".fright h1");
-    if (mainTitle == null) {
-        mainTitle = readElementText(titleDocument, "h1");
-    }
-    if (mainTitle == null && data != null) {
-        mainTitle = data["title"];
-    }
-    if (mainTitle == null) {
-        mainTitle = titlePath;
-    }
-    otherTitles = [];
-    originalTitle = readElementText(titleDocument, ".foriginal");
-    if (originalTitle != null) {
-        otherTitles.push(originalTitle);
-    }
-
-    posterUrl = "";
-    posterImage = titleDocument.querySelector(".fposter img");
-    if (posterImage != null) {
-        posterSource = posterImage.attributes["src"];
-        if (posterSource != null) {
-            posterUrl = absoluteUrl(posterSource);
-        }
-    }
-    if (posterUrl == "" && data != null) {
-        if (data["cover"] != null) {
-            posterUrl = data["cover"];
-        }
-    }
-
-    descriptionText = readElementText(titleDocument, ".fdesc");
-    if (descriptionText == null) {
-        descriptionText = "";
-    }
-
-    episodeLayout = buildEpisodeGroups(titleDocument, titleBody, titlePath, mainTitle);
-    titleStatus = statusUndefined();
-    if (episodeLayout["movie"] == true) {
-        titleStatus = statusReleased();
-    }
-
-    return buildConcrete({
-        "uid": titlePath,
-        "cover": posterUrl,
-        "title": mainTitle,
-        "alternativeTitles": otherTitles,
-        "description": descriptionText,
-        "tags": readGenres(titleDocument),
-        "status": titleStatus,
-        "groups": episodeLayout["groups"],
-        "authors": splitList(infoValue(titleDocument, "Режисер:"), ","),
-        "year": infoValue(titleDocument, "Рік:"),
-        "url": titleUrl
-    });
 }
 
 function switchesAsPairs(switchesJson) {
@@ -475,49 +524,6 @@ function joinLabels(outerLabel, innerLabel) {
     return outerLabel + " · " + innerLabel;
 }
 
-function getVideoSources(uid, src, data) {
-    episodePlayers = [];
-    if (data != null) {
-        if (data["players"] != null) {
-            episodePlayers = data["players"];
-        }
-    }
-    if (episodePlayers.isEmpty) {
-        episodePlayers = [{"label": "", "url": src}];
-    }
-    episodeDub = "";
-    if (data != null) {
-        if (data["dub"] != null) {
-            episodeDub = data["dub"];
-        }
-    }
-    resolvedSources = [];
-    for (ep = 0; ep < episodePlayers.length; ep = ep + 1) {
-        playerEntry = episodePlayers[ep];
-        playerSources = [];
-        try {
-            playerSources = resolvePlayerjsSources(playerEntry["url"]);
-        } catch (e) {
-            playerSources = [];
-        }
-        playerAudio = episodeDub;
-        if (playerAudio == "" && episodePlayers.length > 1) {
-            playerAudio = playerEntry["label"];
-            if (playerAudio == null || playerAudio == "") {
-                playerAudio = "Плеєр " + parseString(ep + 1);
-            }
-        }
-        for (ps = 0; ps < playerSources.length; ps = ps + 1) {
-            playerSource = playerSources[ps];
-            if (playerAudio != "") {
-                playerSource["audioLabel"] = playerAudio;
-            }
-            resolvedSources.push(playerSource);
-        }
-    }
-    return resolvedSources;
-}
-
 function fetchPlayerPage(playerPageUrl) {
     playerResponse = httpGet({
         "url": playerPageUrl,
@@ -659,8 +665,4 @@ function resolvePlayerjsSources(playerPageUrl) {
         });
     }
     return builtSources;
-}
-
-function getImageHeaders(uid) {
-    return {"Referer": "https://cikava-ideya.top/"};
 }
