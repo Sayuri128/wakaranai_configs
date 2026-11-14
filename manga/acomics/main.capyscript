@@ -74,22 +74,115 @@ function acomicsAttribute(element, attributeName) {
     return parseString(elementAttributes[attributeName]);
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    trimmedQuery = "";
-    if(query != null) {
-        trimmedQuery = parseString(query).trim();
-    }
-    if(trimmedQuery != "") {
-        if(page > 1 || trimmedQuery.length < 3) {
-            return [];
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        trimmedQuery = "";
+        if(query != null) {
+            trimmedQuery = parseString(query).trim();
         }
-        return acomicsCards(acomicsRequest("/search", {"keyword": trimmedQuery}, "acomics search"));
+        if(trimmedQuery != "") {
+            if(page > 1 || trimmedQuery.length < 3) {
+                return [];
+            }
+            return acomicsCards(acomicsRequest("/search", {"keyword": trimmedQuery}, "acomics search"));
+        }
+        catalogParams = acomicsCatalogParams(filters, feed);
+        if(page > 1) {
+            catalogParams["skip"] = parseString((page - 1) * acomicsCatalogPageSize());
+        }
+        return acomicsCards(acomicsRequest("/comics", catalogParams, "acomics catalog"));
     }
-    catalogParams = acomicsCatalogParams(filters, feed);
-    if(page > 1) {
-        catalogParams["skip"] = parseString((page - 1) * acomicsCatalogPageSize());
+
+    override function getConcrete(uid, data) {
+        body = acomicsRequest("/~" + uid + "/about", {}, "acomics about");
+        acomicsRejectAgeGate(body);
+        document = createHTMLParser(body);
+        heading = document.querySelector(".page-header-with-menu h1");
+        if(heading == null) {
+            throw "AComics returned an unexpected page (acomics about)";
+        }
+        description = "";
+        aboutText = document.querySelector(".serial-about-text");
+        if(aboutText != null) {
+            paragraphs = acomicsTexts(aboutText, "p");
+            if(paragraphs.isEmpty) {
+                description = aboutText.text.trim();
+            } else {
+                description = paragraphs.join(acomicsNewline());
+            }
+        }
+        coverUrl = "";
+        coverMeta = document.querySelector("meta[property='og:image']");
+        if(coverMeta != null) {
+            coverUrl = acomicsAbsolute(acomicsAttribute(coverMeta, "content"));
+        }
+        tags = acomicsTexts(document, ".serial-about-badges a");
+        ratingText = acomicsInfoValue(document, "Возрастной рейтинг:");
+        if(ratingText != "") {
+            tags.push(ratingText);
+        }
+        issueCount = 0;
+        issueCountText = acomicsInfoValue(document, "Количество выпусков:");
+        if(issueCountText != "") {
+            issueCount = parseInt(issueCountText.split(" ")[0]);
+        }
+        chapters = acomicsChapters(uid, issueCount);
+        groups = [];
+        if(chapters.length > 0) {
+            groups.push(buildChapterGroups({
+                "title": "Выпуски",
+                "elements": chapters
+            }));
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": heading.text.trim(),
+            "cover": coverUrl,
+            "description": description,
+            "tags": tags,
+            "status": statusUndefined(),
+            "alternativeTitles": [],
+            "authors": acomicsTexts(document, ".serial-about-authors a"),
+            "url": acomicsBaseUrl() + "/~" + uid,
+            "groups": groups
+        });
     }
-    return acomicsCards(acomicsRequest("/comics", catalogParams, "acomics catalog"));
+
+    override function getPages(uid, data) {
+        uidParts = uid.split("/");
+        contentParams = {};
+        if(uidParts[1] != "0") {
+            contentParams["skip"] = uidParts[1];
+        }
+        body = acomicsRequest("/~" + uidParts[0] + "/content", contentParams, "acomics content");
+        acomicsRejectAgeGate(body);
+        document = createHTMLParser(body);
+        previews = document.querySelectorAll(".serial-content-issues a.issue-preview img");
+        pageLinks = [];
+        for(p = 0; p < previews.length; p = p + 1) {
+            thumbnail = acomicsAttribute(previews[p], "data-real-src");
+            if(thumbnail == "") {
+                thumbnail = acomicsAttribute(previews[p], "src");
+            }
+            if(thumbnail.contains("/upload/") == false) {
+                continue;
+            }
+            pageLinks.push(acomicsAbsolute(thumbnail.replaceFirst("/thumb/upload/", "/upload/")));
+        }
+        if(pageLinks.isEmpty) {
+            throwSourceError("notFound", "AComics has no issues on this page");
+        }
+        return buildPages({
+            "uid": uid,
+            "value": pageLinks
+        });
+    }
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "Referer": acomicsBaseUrl() + "/"
+        };
+    }
 }
 
 function acomicsCatalogParams(filters, feed) {
@@ -226,61 +319,6 @@ function acomicsTexts(container, selector) {
     return texts;
 }
 
-function getConcrete(uid, data) {
-    body = acomicsRequest("/~" + uid + "/about", {}, "acomics about");
-    acomicsRejectAgeGate(body);
-    document = createHTMLParser(body);
-    heading = document.querySelector(".page-header-with-menu h1");
-    if(heading == null) {
-        throw "AComics returned an unexpected page (acomics about)";
-    }
-    description = "";
-    aboutText = document.querySelector(".serial-about-text");
-    if(aboutText != null) {
-        paragraphs = acomicsTexts(aboutText, "p");
-        if(paragraphs.isEmpty) {
-            description = aboutText.text.trim();
-        } else {
-            description = paragraphs.join(acomicsNewline());
-        }
-    }
-    coverUrl = "";
-    coverMeta = document.querySelector("meta[property='og:image']");
-    if(coverMeta != null) {
-        coverUrl = acomicsAbsolute(acomicsAttribute(coverMeta, "content"));
-    }
-    tags = acomicsTexts(document, ".serial-about-badges a");
-    ratingText = acomicsInfoValue(document, "Возрастной рейтинг:");
-    if(ratingText != "") {
-        tags.push(ratingText);
-    }
-    issueCount = 0;
-    issueCountText = acomicsInfoValue(document, "Количество выпусков:");
-    if(issueCountText != "") {
-        issueCount = parseInt(issueCountText.split(" ")[0]);
-    }
-    chapters = acomicsChapters(uid, issueCount);
-    groups = [];
-    if(chapters.length > 0) {
-        groups.push(buildChapterGroups({
-            "title": "Выпуски",
-            "elements": chapters
-        }));
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": heading.text.trim(),
-        "cover": coverUrl,
-        "description": description,
-        "tags": tags,
-        "status": statusUndefined(),
-        "alternativeTitles": [],
-        "authors": acomicsTexts(document, ".serial-about-authors a"),
-        "url": acomicsBaseUrl() + "/~" + uid,
-        "groups": groups
-    });
-}
-
 function acomicsChapters(slug, issueCount) {
     chapters = [];
     blockSize = acomicsIssuesPerChapter();
@@ -307,40 +345,4 @@ function acomicsChapters(slug, issueCount) {
         }));
     }
     return chapters;
-}
-
-function getPages(uid, data) {
-    uidParts = uid.split("/");
-    contentParams = {};
-    if(uidParts[1] != "0") {
-        contentParams["skip"] = uidParts[1];
-    }
-    body = acomicsRequest("/~" + uidParts[0] + "/content", contentParams, "acomics content");
-    acomicsRejectAgeGate(body);
-    document = createHTMLParser(body);
-    previews = document.querySelectorAll(".serial-content-issues a.issue-preview img");
-    pageLinks = [];
-    for(p = 0; p < previews.length; p = p + 1) {
-        thumbnail = acomicsAttribute(previews[p], "data-real-src");
-        if(thumbnail == "") {
-            thumbnail = acomicsAttribute(previews[p], "src");
-        }
-        if(thumbnail.contains("/upload/") == false) {
-            continue;
-        }
-        pageLinks.push(acomicsAbsolute(thumbnail.replaceFirst("/thumb/upload/", "/upload/")));
-    }
-    if(pageLinks.isEmpty) {
-        throwSourceError("notFound", "AComics has no issues on this page");
-    }
-    return buildPages({
-        "uid": uid,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "Referer": acomicsBaseUrl() + "/"
-    };
 }
