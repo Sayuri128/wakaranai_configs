@@ -243,7 +243,7 @@ class Extension extends MangaSource {
         return items;
     }
 
-    function getGallery(page, query, filters, feed, pageSize) {
+    override function getGallery(page, query, filters, feed, pageSize) {
         language = this.languagePreference();
         if(query != null && parseString(query).trim() != "") {
             allIds = this.searchIds(parseString(query).trim(), language);
@@ -510,7 +510,7 @@ class Extension extends MangaSource {
         return label + ": " + names.join(", ");
     }
 
-    function getConcrete(uid, data) {
+    override function getConcrete(uid, data) {
         info = this.galleryInfo(uid);
         files = info["files"];
         pageCount = 0;
@@ -622,7 +622,7 @@ class Extension extends MangaSource {
         return "https://w" + parseString(server + 1) + "." + this.imageDomain() + "/" + routing["path"] + parseString(hashNumber) + "/" + hash + ".webp";
     }
 
-    function getPages(uid, data) {
+    override function getPages(uid, data) {
         info = this.galleryInfo(uid);
         files = info["files"];
         if(files == null || files.length == 0) {
@@ -636,7 +636,7 @@ class Extension extends MangaSource {
         });
     }
 
-    function getImageHeaders(uid, data) {
+    override function getImageHeaders(uid, data) {
         return {
             "User-Agent": this.userAgent(),
             "Referer": this.siteUrl() + "/"
