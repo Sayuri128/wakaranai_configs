@@ -373,24 +373,92 @@ function mangapillSearch(resultsPage, resultsQuery, resultsFilters) {
     return mangapillCollect(createHTMLParser(searchBody), false);
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    searchText = "";
-    if (query != null) {
-        searchText = query.trim();
-    }
-    galleryPage = page;
-    if (galleryPage < 1) {
-        galleryPage = 1;
-    }
-    if (searchText == "" && mangapillHasSelection(filters) == false) {
-        if (feed == "trending") {
-            return mangapillTrending(galleryPage);
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        searchText = "";
+        if (query != null) {
+            searchText = query.trim();
         }
-        if (feed != "browse") {
-            return mangapillLatest(galleryPage);
+        galleryPage = page;
+        if (galleryPage < 1) {
+            galleryPage = 1;
         }
+        if (searchText == "" && mangapillHasSelection(filters) == false) {
+            if (feed == "trending") {
+                return mangapillTrending(galleryPage);
+            }
+            if (feed != "browse") {
+                return mangapillLatest(galleryPage);
+            }
+        }
+        return mangapillSearch(galleryPage, searchText, filters);
     }
-    return mangapillSearch(galleryPage, searchText, filters);
+
+    override function getConcrete(uid, data) {
+        mangaPath = mangapillPathOf(uid);
+        mangaUrl = mangapillPageUrl(mangaPath);
+        mangaDocument = createHTMLParser(mangapillFetch(mangaUrl, {}, "title " + mangaPath));
+        mangaTitle = mangapillTextOf(mangaDocument.querySelector("h1"));
+        if (mangaTitle == "") {
+            throwSourceError("notFound", "MangaPill has no title at " + mangaPath);
+        }
+        mangaInfo = mangapillInfoValues(mangaDocument);
+        mangaStatus = statusUndefined();
+        if (mangaInfo["status"] != null) {
+            mangaStatus = mangapillStatus(mangaInfo["status"]);
+        }
+        mangaYear = null;
+        if (mangaInfo["year"] != null) {
+            mangaYear = mangapillYear(mangaInfo["year"]);
+        }
+        mangaTags = mangapillGenres(mangaDocument);
+        chapterGroup = buildChapterGroups({
+            "title": "Chapters",
+            "elements": mangapillChapters(mangaDocument)
+        });
+        return buildConcrete({
+            "uid": mangaPath,
+            "title": mangaTitle,
+            "cover": mangapillCover(mangaDocument),
+            "description": mangapillDescription(mangaDocument),
+            "tags": mangaTags,
+            "status": mangaStatus,
+            "alternativeTitles": mangapillAlternativeTitles(mangaDocument, mangaTitle),
+            "year": mangaYear,
+            "url": mangaUrl,
+            "groups": [chapterGroup]
+        });
+    }
+
+    override function getPages(uid, data) {
+        chapterPath = mangapillPathOf(uid);
+        readerDocument = createHTMLParser(mangapillFetch(mangapillPageUrl(chapterPath), {}, "chapter " + chapterPath));
+        pageImages = readerDocument.querySelectorAll("chapter-page img");
+        if (pageImages.isEmpty) {
+            pageImages = readerDocument.querySelectorAll("img.js-page");
+        }
+        pageLinks = [];
+        for (pi = 0; pi < pageImages.length; pi = pi + 1) {
+            pageLink = mangapillImageOf(pageImages[pi]);
+            if (pageLink != "" && pageLinks.contains(pageLink) == false) {
+                pageLinks.push(pageLink);
+            }
+        }
+        if (pageLinks.isEmpty) {
+            throwSourceError("notFound", "MangaPill returned no pages for " + chapterPath);
+        }
+        return buildPages({
+            "uid": chapterPath,
+            "value": pageLinks
+        });
+    }
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "User-Agent": mangapillUserAgent(),
+            "Referer": "https://mangapill.com/"
+        };
+    }
 }
 
 function mangapillChapterNumber(chapterName) {
@@ -512,70 +580,4 @@ function mangapillGenres(genreDocument) {
         }
     }
     return genreNames;
-}
-
-function getConcrete(uid, data) {
-    mangaPath = mangapillPathOf(uid);
-    mangaUrl = mangapillPageUrl(mangaPath);
-    mangaDocument = createHTMLParser(mangapillFetch(mangaUrl, {}, "title " + mangaPath));
-    mangaTitle = mangapillTextOf(mangaDocument.querySelector("h1"));
-    if (mangaTitle == "") {
-        throwSourceError("notFound", "MangaPill has no title at " + mangaPath);
-    }
-    mangaInfo = mangapillInfoValues(mangaDocument);
-    mangaStatus = statusUndefined();
-    if (mangaInfo["status"] != null) {
-        mangaStatus = mangapillStatus(mangaInfo["status"]);
-    }
-    mangaYear = null;
-    if (mangaInfo["year"] != null) {
-        mangaYear = mangapillYear(mangaInfo["year"]);
-    }
-    mangaTags = mangapillGenres(mangaDocument);
-    chapterGroup = buildChapterGroups({
-        "title": "Chapters",
-        "elements": mangapillChapters(mangaDocument)
-    });
-    return buildConcrete({
-        "uid": mangaPath,
-        "title": mangaTitle,
-        "cover": mangapillCover(mangaDocument),
-        "description": mangapillDescription(mangaDocument),
-        "tags": mangaTags,
-        "status": mangaStatus,
-        "alternativeTitles": mangapillAlternativeTitles(mangaDocument, mangaTitle),
-        "year": mangaYear,
-        "url": mangaUrl,
-        "groups": [chapterGroup]
-    });
-}
-
-function getPages(uid, data) {
-    chapterPath = mangapillPathOf(uid);
-    readerDocument = createHTMLParser(mangapillFetch(mangapillPageUrl(chapterPath), {}, "chapter " + chapterPath));
-    pageImages = readerDocument.querySelectorAll("chapter-page img");
-    if (pageImages.isEmpty) {
-        pageImages = readerDocument.querySelectorAll("img.js-page");
-    }
-    pageLinks = [];
-    for (pi = 0; pi < pageImages.length; pi = pi + 1) {
-        pageLink = mangapillImageOf(pageImages[pi]);
-        if (pageLink != "" && pageLinks.contains(pageLink) == false) {
-            pageLinks.push(pageLink);
-        }
-    }
-    if (pageLinks.isEmpty) {
-        throwSourceError("notFound", "MangaPill returned no pages for " + chapterPath);
-    }
-    return buildPages({
-        "uid": chapterPath,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "User-Agent": mangapillUserAgent(),
-        "Referer": "https://mangapill.com/"
-    };
 }
