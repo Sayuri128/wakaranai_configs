@@ -143,15 +143,118 @@ function bambooCards(body) {
     return items;
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    if(query != null && parseString(query).trim() != "") {
-        searchPath = "/index.php?do=search&subaction=search&story=" + urlEncode(parseString(query).trim());
-        if(page > 1) {
-            searchPath = searchPath + "&search_start=" + parseString(page);
+class Extension extends AnimeSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        if(query != null && parseString(query).trim() != "") {
+            searchPath = "/index.php?do=search&subaction=search&story=" + urlEncode(parseString(query).trim());
+            if(page > 1) {
+                searchPath = searchPath + "&search_start=" + parseString(page);
+            }
+            return bambooCards(bambooRequest(searchPath, "bambooua search", true));
         }
-        return bambooCards(bambooRequest(searchPath, "bambooua search", true));
+        return bambooCards(bambooRequest(bambooListPath(page, filters, feed), "bambooua list", true));
     }
-    return bambooCards(bambooRequest(bambooListPath(page, filters, feed), "bambooua list", true));
+
+    override function getConcrete(uid, data) {
+        body = bambooRequest("/" + uid, "bambooua title", false);
+        document = createHTMLParser(body);
+        heading = document.querySelector("h1");
+        if(heading == null) {
+            throw "BambooUA returned an unexpected page (bambooua title)";
+        }
+        alternativeTitles = [];
+        originalElement = bambooInfoValue(document, "Оригінальна назва");
+        if(originalElement != null) {
+            originalNames = originalElement.text.split(" / ");
+            for(o = 0; o < originalNames.length; o = o + 1) {
+                originalName = originalNames[o].trim();
+                if(originalName != "" && alternativeTitles.contains(originalName) == false) {
+                    alternativeTitles.push(originalName);
+                }
+            }
+        }
+        coverUrl = "";
+        ogImage = document.querySelector("meta[property='og:image']");
+        if(ogImage != null) {
+            coverUrl = bambooAbsolute(bambooAttribute(ogImage, "content"));
+        }
+        description = "";
+        descriptionElement = document.querySelector(".desc-block p");
+        if(descriptionElement != null) {
+            description = descriptionElement.text.trim();
+        }
+        tags = [];
+        statusValue = statusUndefined();
+        genreElement = bambooInfoValue(document, "Жанри");
+        if(genreElement != null) {
+            genreLinks = genreElement.querySelectorAll("a");
+            for(g = 0; g < genreLinks.length; g = g + 1) {
+                href = bambooAttribute(genreLinks[g], "href");
+                if(href.endsWith("/now/")) {
+                    statusValue = statusOngoing();
+                    continue;
+                }
+                if(href.endsWith("/done/")) {
+                    statusValue = statusReleased();
+                    continue;
+                }
+                genreName = genreLinks[g].text.trim();
+                if(genreName != "" && tags.contains(genreName) == false) {
+                    tags.push(genreName);
+                }
+            }
+        }
+        year = null;
+        yearElement = bambooInfoValue(document, "Рік");
+        if(yearElement != null && yearElement.text.trim().length >= 4) {
+            year = parseInt(yearElement.text.trim().substring(0, 4));
+        }
+        countryElement = bambooInfoValue(document, "Країна");
+        if(countryElement != null && countryElement.text.trim() != "") {
+            tags.push(countryElement.text.trim());
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": heading.text.trim(),
+            "cover": coverUrl,
+            "description": description,
+            "tags": tags,
+            "status": statusValue,
+            "alternativeTitles": alternativeTitles,
+            "authors": [],
+            "year": year,
+            "url": bambooBaseUrl() + "/" + uid,
+            "groups": bambooGroups(body, "Серії")
+        });
+    }
+
+    function getVideoSources(uid, src, data) {
+        trackName = "BambooUA";
+        if(data != null && data["track"] != null && parseString(data["track"]).trim() != "") {
+            trackName = parseString(data["track"]).trim();
+        }
+        streamFormat = "mp4";
+        if(src.contains(".m3u8")) {
+            streamFormat = "hls";
+        }
+        return [{
+            "url": src,
+            "quality": "Auto",
+            "format": streamFormat,
+            "headers": {
+                "User-Agent": bambooUserAgent(),
+                "Referer": bambooBaseUrl() + "/"
+            },
+            "audioLabel": trackName
+        }];
+    }
+
+    override function getImageHeaders(uid) {
+        return {
+            "User-Agent": bambooUserAgent(),
+            "Referer": bambooBaseUrl() + "/"
+        };
+    }
 }
 
 function bambooInfoValue(document, label) {
@@ -280,105 +383,4 @@ function bambooGroups(body, fallbackTitle) {
         }
     }
     return groups;
-}
-
-function getConcrete(uid, data) {
-    body = bambooRequest("/" + uid, "bambooua title", false);
-    document = createHTMLParser(body);
-    heading = document.querySelector("h1");
-    if(heading == null) {
-        throw "BambooUA returned an unexpected page (bambooua title)";
-    }
-    alternativeTitles = [];
-    originalElement = bambooInfoValue(document, "Оригінальна назва");
-    if(originalElement != null) {
-        originalNames = originalElement.text.split(" / ");
-        for(o = 0; o < originalNames.length; o = o + 1) {
-            originalName = originalNames[o].trim();
-            if(originalName != "" && alternativeTitles.contains(originalName) == false) {
-                alternativeTitles.push(originalName);
-            }
-        }
-    }
-    coverUrl = "";
-    ogImage = document.querySelector("meta[property='og:image']");
-    if(ogImage != null) {
-        coverUrl = bambooAbsolute(bambooAttribute(ogImage, "content"));
-    }
-    description = "";
-    descriptionElement = document.querySelector(".desc-block p");
-    if(descriptionElement != null) {
-        description = descriptionElement.text.trim();
-    }
-    tags = [];
-    statusValue = statusUndefined();
-    genreElement = bambooInfoValue(document, "Жанри");
-    if(genreElement != null) {
-        genreLinks = genreElement.querySelectorAll("a");
-        for(g = 0; g < genreLinks.length; g = g + 1) {
-            href = bambooAttribute(genreLinks[g], "href");
-            if(href.endsWith("/now/")) {
-                statusValue = statusOngoing();
-                continue;
-            }
-            if(href.endsWith("/done/")) {
-                statusValue = statusReleased();
-                continue;
-            }
-            genreName = genreLinks[g].text.trim();
-            if(genreName != "" && tags.contains(genreName) == false) {
-                tags.push(genreName);
-            }
-        }
-    }
-    year = null;
-    yearElement = bambooInfoValue(document, "Рік");
-    if(yearElement != null && yearElement.text.trim().length >= 4) {
-        year = parseInt(yearElement.text.trim().substring(0, 4));
-    }
-    countryElement = bambooInfoValue(document, "Країна");
-    if(countryElement != null && countryElement.text.trim() != "") {
-        tags.push(countryElement.text.trim());
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": heading.text.trim(),
-        "cover": coverUrl,
-        "description": description,
-        "tags": tags,
-        "status": statusValue,
-        "alternativeTitles": alternativeTitles,
-        "authors": [],
-        "year": year,
-        "url": bambooBaseUrl() + "/" + uid,
-        "groups": bambooGroups(body, "Серії")
-    });
-}
-
-function getVideoSources(uid, src, data) {
-    trackName = "BambooUA";
-    if(data != null && data["track"] != null && parseString(data["track"]).trim() != "") {
-        trackName = parseString(data["track"]).trim();
-    }
-    streamFormat = "mp4";
-    if(src.contains(".m3u8")) {
-        streamFormat = "hls";
-    }
-    return [{
-        "url": src,
-        "quality": "Auto",
-        "format": streamFormat,
-        "headers": {
-            "User-Agent": bambooUserAgent(),
-            "Referer": bambooBaseUrl() + "/"
-        },
-        "audioLabel": trackName
-    }];
-}
-
-function getImageHeaders(uid) {
-    return {
-        "User-Agent": bambooUserAgent(),
-        "Referer": bambooBaseUrl() + "/"
-    };
 }
