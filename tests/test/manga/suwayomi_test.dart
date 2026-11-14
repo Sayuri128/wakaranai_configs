@@ -57,8 +57,8 @@ void main() {
   });
 
   group('config', () {
-    test('declares api 2 with library and source feeds and server settings', () {
-      expect(config.apiVersion, 2);
+    test('declares api 3 with library and source feeds and server settings', () {
+      expect(config.apiVersion, 3);
       expect(config.multiInstance, isTrue);
       expect(config.feeds.map((feed) => feed.id), ['library', 'popular', 'latest']);
       expect(config.pagination!.defaultPageSize, 50);

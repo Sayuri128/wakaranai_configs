@@ -590,28 +590,102 @@ function searchTarget() {
     return "source";
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    galleryPage = page;
-    if (galleryPage < 1) {
-        galleryPage = 1;
-    }
-    searchText = "";
-    if (query != null) {
-        searchText = query.trim();
-    }
-    if (searchText != "") {
-        if (searchTarget() == "source") {
-            return sourcePage("SEARCH", searchText, galleryPage);
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        galleryPage = page;
+        if (galleryPage < 1) {
+            galleryPage = 1;
         }
-        return libraryPage(searchText, filters, galleryPage, galleryPageSize(pageSize));
+        searchText = "";
+        if (query != null) {
+            searchText = query.trim();
+        }
+        if (searchText != "") {
+            if (searchTarget() == "source") {
+                return sourcePage("SEARCH", searchText, galleryPage);
+            }
+            return libraryPage(searchText, filters, galleryPage, galleryPageSize(pageSize));
+        }
+        if (feed == "popular") {
+            return sourcePage("POPULAR", "", galleryPage);
+        }
+        if (feed == "latest") {
+            return sourcePage("LATEST", "", galleryPage);
+        }
+        return libraryPage("", filters, galleryPage, galleryPageSize(pageSize));
     }
-    if (feed == "popular") {
-        return sourcePage("POPULAR", "", galleryPage);
+
+    override function getConcrete(uid) {
+        serverUrl = suwayomiServerUrl();
+        mangaId = parseMangaId(uid);
+        concreteManga = fetchStoredManga(mangaId);
+        if (concreteManga["initialized"] != true) {
+            concreteManga = refreshMangaFromSource(mangaId);
+        }
+        refreshChapters = getPreference("refreshChapters") == true;
+        mangaChapters = loadChapters(mangaId, refreshChapters);
+        chapterElements = [];
+        for (mc = 0; mc < mangaChapters.length; mc = mc + 1) {
+            chapterElements.push(chapterElement(mangaChapters[mc]));
+        }
+        concreteTitle = concreteManga["title"];
+        concreteDescription = concreteManga["description"];
+        if (concreteDescription == null) {
+            concreteDescription = "";
+        }
+        concreteUrl = concreteManga["realUrl"];
+        if (concreteUrl == null || concreteUrl == "") {
+            concreteUrl = serverUrl + "/manga/" + parseString(mangaId);
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": concreteTitle,
+            "cover": absoluteServerUrl(serverUrl, concreteManga["thumbnailUrl"]),
+            "description": concreteDescription,
+            "tags": mangaGenres(concreteManga),
+            "status": mangaStatusOf(concreteManga["status"]),
+            "alternativeTitles": [],
+            "authors": peopleList(concreteManga["author"]),
+            "artists": peopleList(concreteManga["artist"]),
+            "url": concreteUrl,
+            "groups": [buildChapterGroups({"title": "Chapters", "elements": chapterElements})]
+        });
     }
-    if (feed == "latest") {
-        return sourcePage("LATEST", "", galleryPage);
+
+    override function getPages(uid) {
+        serverUrl = suwayomiServerUrl();
+        chapterId = parseMangaId(uid);
+        pagesData = graphqlData("mutation ($input: FetchChapterPagesInput!) { fetchChapterPages(input: $input) { pages } }", {"input": {"chapterId": chapterId}}, "chapter pages");
+        rawPages = pagesData["fetchChapterPages"]["pages"];
+        pageUrls = [];
+        for (rp = 0; rp < rawPages.length; rp = rp + 1) {
+            pageUrls.push(absoluteServerUrl(serverUrl, rawPages[rp]));
+        }
+        if (pageUrls.isEmpty) {
+            throwSourceError("notFound", "Suwayomi found no pages in this chapter");
+        }
+        return buildPages({"uid": uid, "value": pageUrls});
     }
-    return libraryPage("", filters, galleryPage, galleryPageSize(pageSize));
+
+    override function getImageHeaders(uid) {
+        if (hasCredentials() == false) {
+            return {};
+        }
+        serverUrl = suwayomiServerUrl();
+        username = preferenceText("username");
+        storedToken = storageGet(sessionStorageKey(serverUrl, username));
+        if (storedToken != null && storedToken != "") {
+            return {"Authorization": "Bearer " + storedToken};
+        }
+        authMode = storageGet(authModeStorageKey(serverUrl, username));
+        if (authMode == "basic") {
+            return basicAuthHeaders();
+        }
+        if (authMode == "ui") {
+            return {"Authorization": "Bearer " + signInWithUiLogin(serverUrl)};
+        }
+        return probedAuthHeaders(serverUrl);
+    }
 }
 
 function mangaDetailFields() {
@@ -772,76 +846,4 @@ function loadChapters(chaptersMangaId, refreshFirst) {
     }
     refreshChaptersFromSource(chaptersMangaId);
     return fetchStoredChapters(chaptersMangaId);
-}
-
-function getConcrete(uid) {
-    serverUrl = suwayomiServerUrl();
-    mangaId = parseMangaId(uid);
-    concreteManga = fetchStoredManga(mangaId);
-    if (concreteManga["initialized"] != true) {
-        concreteManga = refreshMangaFromSource(mangaId);
-    }
-    refreshChapters = getPreference("refreshChapters") == true;
-    mangaChapters = loadChapters(mangaId, refreshChapters);
-    chapterElements = [];
-    for (mc = 0; mc < mangaChapters.length; mc = mc + 1) {
-        chapterElements.push(chapterElement(mangaChapters[mc]));
-    }
-    concreteTitle = concreteManga["title"];
-    concreteDescription = concreteManga["description"];
-    if (concreteDescription == null) {
-        concreteDescription = "";
-    }
-    concreteUrl = concreteManga["realUrl"];
-    if (concreteUrl == null || concreteUrl == "") {
-        concreteUrl = serverUrl + "/manga/" + parseString(mangaId);
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": concreteTitle,
-        "cover": absoluteServerUrl(serverUrl, concreteManga["thumbnailUrl"]),
-        "description": concreteDescription,
-        "tags": mangaGenres(concreteManga),
-        "status": mangaStatusOf(concreteManga["status"]),
-        "alternativeTitles": [],
-        "authors": peopleList(concreteManga["author"]),
-        "artists": peopleList(concreteManga["artist"]),
-        "url": concreteUrl,
-        "groups": [buildChapterGroups({"title": "Chapters", "elements": chapterElements})]
-    });
-}
-
-function getPages(uid) {
-    serverUrl = suwayomiServerUrl();
-    chapterId = parseMangaId(uid);
-    pagesData = graphqlData("mutation ($input: FetchChapterPagesInput!) { fetchChapterPages(input: $input) { pages } }", {"input": {"chapterId": chapterId}}, "chapter pages");
-    rawPages = pagesData["fetchChapterPages"]["pages"];
-    pageUrls = [];
-    for (rp = 0; rp < rawPages.length; rp = rp + 1) {
-        pageUrls.push(absoluteServerUrl(serverUrl, rawPages[rp]));
-    }
-    if (pageUrls.isEmpty) {
-        throwSourceError("notFound", "Suwayomi found no pages in this chapter");
-    }
-    return buildPages({"uid": uid, "value": pageUrls});
-}
-
-function getImageHeaders(uid) {
-    if (hasCredentials() == false) {
-        return {};
-    }
-    serverUrl = suwayomiServerUrl();
-    username = preferenceText("username");
-    storedToken = storageGet(sessionStorageKey(serverUrl, username));
-    if (storedToken != null && storedToken != "") {
-        return {"Authorization": "Bearer " + storedToken};
-    }
-    authMode = storageGet(authModeStorageKey(serverUrl, username));
-    if (authMode == "basic") {
-        return basicAuthHeaders();
-    }
-    if (authMode == "ui") {
-        return {"Authorization": "Bearer " + signInWithUiLogin(serverUrl)};
-    }
-    return probedAuthHeaders(serverUrl);
 }
