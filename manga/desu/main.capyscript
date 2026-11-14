@@ -56,23 +56,130 @@ function desuGetJson(path, label) {
     return jsonDecode(desuCheckStatus(response, label));
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    trimmedQuery = "";
-    if(query != null) {
-        trimmedQuery = parseString(query).trim();
-    }
-    if(trimmedQuery != "") {
-        if(page > 1) {
-            return [];
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        trimmedQuery = "";
+        if(query != null) {
+            trimmedQuery = parseString(query).trim();
         }
-        return desuSearch(trimmedQuery);
+        if(trimmedQuery != "") {
+            if(page > 1) {
+                return [];
+            }
+            return desuSearch(trimmedQuery);
+        }
+        catalogParams = desuCatalogParams(filters, feed);
+        if(page > 1) {
+            catalogParams["page"] = parseString(page);
+        }
+        body = desuGetHtml("/manga/", catalogParams, "desu catalog");
+        return desuCatalogItems(body);
     }
-    catalogParams = desuCatalogParams(filters, feed);
-    if(page > 1) {
-        catalogParams["page"] = parseString(page);
+
+    override function getConcrete(uid, data) {
+        titleInfo = desuGetJson("/manga/" + uid, "desu title")["manga"];
+        chapterList = desuGetJson("/manga/" + uid + "/chapters", "desu chapters")["chapters"];
+        chapters = [];
+        if(chapterList != null) {
+            for(c = 0; c < chapterList.length; c = c + 1) {
+                if(chapterList[c]["is_readable"] == false) {
+                    continue;
+                }
+                chapters.push(desuChapter(uid, chapterList[c]));
+            }
+        }
+        groups = [];
+        if(chapters.length > 0) {
+            groups.push(buildChapterGroups({
+                "title": "Главы",
+                "elements": chapters
+            }));
+        }
+        shownTitle = titleInfo["russian"];
+        if(shownTitle == null || shownTitle == "") {
+            shownTitle = titleInfo["name"];
+        }
+        alternativeTitles = [];
+        if(titleInfo["name"] != null && titleInfo["name"] != shownTitle) {
+            alternativeTitles.push(titleInfo["name"]);
+        }
+        if(titleInfo["synonyms"] != null) {
+            for(s = 0; s < titleInfo["synonyms"].length; s = s + 1) {
+                if(alternativeTitles.contains(titleInfo["synonyms"][s]) == false) {
+                    alternativeTitles.push(titleInfo["synonyms"][s]);
+                }
+            }
+        }
+        tags = [];
+        kindLabel = desuKindLabel(titleInfo["kind"]);
+        if(kindLabel != null) {
+            tags.push(kindLabel);
+        }
+        if(titleInfo["genres"] != null) {
+            for(g = 0; g < titleInfo["genres"].length; g = g + 1) {
+                tags.push(titleInfo["genres"][g]["name"]);
+            }
+        }
+        authors = [];
+        if(titleInfo["authors"] != null) {
+            for(a = 0; a < titleInfo["authors"].length; a = a + 1) {
+                authorName = titleInfo["authors"][a]["name"];
+                if(authorName != null) {
+                    authors.push(authorName);
+                }
+            }
+        }
+        coverUrl = "";
+        if(titleInfo["cover"] != null) {
+            coverUrl = titleInfo["cover"]["preview"];
+        }
+        rating = null;
+        if(titleInfo["score"] != null) {
+            rating = titleInfo["score"]["value"];
+        }
+        description = titleInfo["description"];
+        if(description == null) {
+            description = "";
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": shownTitle,
+            "cover": coverUrl,
+            "description": description,
+            "tags": tags,
+            "status": desuStatus(titleInfo["status"], titleInfo["trans_status"]),
+            "alternativeTitles": alternativeTitles,
+            "authors": authors,
+            "year": desuYear(titleInfo["aired_on"]),
+            "rating": rating,
+            "url": titleInfo["view_url"],
+            "groups": groups
+        });
     }
-    body = desuGetHtml("/manga/", catalogParams, "desu catalog");
-    return desuCatalogItems(body);
+
+    override function getPages(uid, data) {
+        uidParts = uid.split("/");
+        chapterInfo = desuGetJson("/manga/" + uidParts[0] + "/chapters/" + uidParts[1], "desu chapter")["chapter"];
+        chapterPages = chapterInfo["pages"];
+        if(chapterPages == null || chapterPages.isEmpty) {
+            throwSourceError("notFound", "Desu has no pages for this chapter yet");
+        }
+        pageLinks = [];
+        for(p = 0; p < chapterPages.length; p = p + 1) {
+            pageLinks.push(chapterPages[p]["url"]);
+        }
+        return buildPages({
+            "uid": uid,
+            "value": pageLinks
+        });
+    }
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
+            "Referer": desuBaseUrl() + "/"
+        };
+    }
 }
 
 function desuFeedOrder(feedId) {
@@ -302,87 +409,6 @@ function desuYear(epochSeconds) {
     return parseInt(yearText);
 }
 
-function getConcrete(uid, data) {
-    titleInfo = desuGetJson("/manga/" + uid, "desu title")["manga"];
-    chapterList = desuGetJson("/manga/" + uid + "/chapters", "desu chapters")["chapters"];
-    chapters = [];
-    if(chapterList != null) {
-        for(c = 0; c < chapterList.length; c = c + 1) {
-            if(chapterList[c]["is_readable"] == false) {
-                continue;
-            }
-            chapters.push(desuChapter(uid, chapterList[c]));
-        }
-    }
-    groups = [];
-    if(chapters.length > 0) {
-        groups.push(buildChapterGroups({
-            "title": "Главы",
-            "elements": chapters
-        }));
-    }
-    shownTitle = titleInfo["russian"];
-    if(shownTitle == null || shownTitle == "") {
-        shownTitle = titleInfo["name"];
-    }
-    alternativeTitles = [];
-    if(titleInfo["name"] != null && titleInfo["name"] != shownTitle) {
-        alternativeTitles.push(titleInfo["name"]);
-    }
-    if(titleInfo["synonyms"] != null) {
-        for(s = 0; s < titleInfo["synonyms"].length; s = s + 1) {
-            if(alternativeTitles.contains(titleInfo["synonyms"][s]) == false) {
-                alternativeTitles.push(titleInfo["synonyms"][s]);
-            }
-        }
-    }
-    tags = [];
-    kindLabel = desuKindLabel(titleInfo["kind"]);
-    if(kindLabel != null) {
-        tags.push(kindLabel);
-    }
-    if(titleInfo["genres"] != null) {
-        for(g = 0; g < titleInfo["genres"].length; g = g + 1) {
-            tags.push(titleInfo["genres"][g]["name"]);
-        }
-    }
-    authors = [];
-    if(titleInfo["authors"] != null) {
-        for(a = 0; a < titleInfo["authors"].length; a = a + 1) {
-            authorName = titleInfo["authors"][a]["name"];
-            if(authorName != null) {
-                authors.push(authorName);
-            }
-        }
-    }
-    coverUrl = "";
-    if(titleInfo["cover"] != null) {
-        coverUrl = titleInfo["cover"]["preview"];
-    }
-    rating = null;
-    if(titleInfo["score"] != null) {
-        rating = titleInfo["score"]["value"];
-    }
-    description = titleInfo["description"];
-    if(description == null) {
-        description = "";
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": shownTitle,
-        "cover": coverUrl,
-        "description": description,
-        "tags": tags,
-        "status": desuStatus(titleInfo["status"], titleInfo["trans_status"]),
-        "alternativeTitles": alternativeTitles,
-        "authors": authors,
-        "year": desuYear(titleInfo["aired_on"]),
-        "rating": rating,
-        "url": titleInfo["view_url"],
-        "groups": groups
-    });
-}
-
 function desuChapter(titleId, chapterInfo) {
     volumeText = parseString(chapterInfo["volume"]);
     numberText = parseString(chapterInfo["number"]);
@@ -409,28 +435,4 @@ function desuChapter(titleId, chapterInfo) {
         "number": numberText,
         "volume": volumeText
     });
-}
-
-function getPages(uid, data) {
-    uidParts = uid.split("/");
-    chapterInfo = desuGetJson("/manga/" + uidParts[0] + "/chapters/" + uidParts[1], "desu chapter")["chapter"];
-    chapterPages = chapterInfo["pages"];
-    if(chapterPages == null || chapterPages.isEmpty) {
-        throwSourceError("notFound", "Desu has no pages for this chapter yet");
-    }
-    pageLinks = [];
-    for(p = 0; p < chapterPages.length; p = p + 1) {
-        pageLinks.push(chapterPages[p]["url"]);
-    }
-    return buildPages({
-        "uid": uid,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "Accept": "image/avif,image/webp,image/apng,image/*,*/*;q=0.8",
-        "Referer": desuBaseUrl() + "/"
-    };
 }
