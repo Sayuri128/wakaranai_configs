@@ -1,0 +1,210 @@
+import "bytes";
+import "converter";
+
+class ProtoReader {
+    bytes: any;
+    position: int;
+    end: int;
+
+    function constructor(bytes, start, end) {
+        this.bytes = bytes;
+        this.position = start;
+        this.end = end;
+    }
+
+    function atEnd() {
+        return this.position >= this.end;
+    }
+
+    function varint() {
+        value = 0;
+        multiplier = 1;
+        while(true) {
+            if(this.position >= this.end) {
+                throw "protobuf: varint runs past the end";
+            }
+            current = this.bytes[this.position];
+            this.position = this.position + 1;
+            value = value + (current % 128) * multiplier;
+            if(current < 128) {
+                return value;
+            }
+            multiplier = multiplier * 128;
+        }
+    }
+
+    function next() {
+        if(this.atEnd()) {
+            return null;
+        }
+        tag = this.varint();
+        return {"field": shiftRight(tag, 3), "wire": bitAnd(tag, 7)};
+    }
+
+    function lengthOfNext() {
+        length = this.varint();
+        if(this.position + length > this.end) {
+            throw "protobuf: field runs past the end";
+        }
+        return length;
+    }
+
+    function message() {
+        length = this.lengthOfNext();
+        start = this.position;
+        this.position = start + length;
+        return new ProtoReader(this.bytes, start, start + length);
+    }
+
+    function rawBytes() {
+        length = this.lengthOfNext();
+        start = this.position;
+        this.position = start + length;
+        return this.bytes.sublist(start, start + length);
+    }
+
+    function text() {
+        return bytesToString(this.rawBytes(), "utf-8");
+    }
+
+    function flag() {
+        return this.varint() != 0;
+    }
+
+    function skip(wire) {
+        if(wire == 0) {
+            this.varint();
+            return null;
+        }
+        if(wire == 1) {
+            this.position = this.position + 8;
+            return null;
+        }
+        if(wire == 2) {
+            length = this.lengthOfNext();
+            this.position = this.position + length;
+            return null;
+        }
+        if(wire == 5) {
+            this.position = this.position + 4;
+            return null;
+        }
+        throw "protobuf: unsupported wire type " + parseString(wire);
+    }
+
+    function wrappedString() {
+        wrapper = this.message();
+        text = "";
+        field = wrapper.next();
+        while(field != null) {
+            if(field["field"] == 1 && field["wire"] == 2) {
+                text = wrapper.text();
+            } else {
+                wrapper.skip(field["wire"]);
+            }
+            field = wrapper.next();
+        }
+        return text;
+    }
+
+    function wrappedInt() {
+        wrapper = this.message();
+        number = 0;
+        field = wrapper.next();
+        while(field != null) {
+            if(field["field"] == 1 && field["wire"] == 0) {
+                number = wrapper.varint();
+            } else {
+                wrapper.skip(field["wire"]);
+            }
+            field = wrapper.next();
+        }
+        return number;
+    }
+}
+
+class ProtoWriter {
+    bytes: any;
+
+    function constructor() {
+        this.bytes = [];
+    }
+
+    function rawVarint(value) {
+        remaining = value;
+        while(remaining >= 128) {
+            this.bytes.push(remaining % 128 + 128);
+            remaining = shiftRight(remaining, 7);
+        }
+        this.bytes.push(remaining);
+        return this;
+    }
+
+    function tag(field, wire) {
+        return this.rawVarint(field * 8 + wire);
+    }
+
+    function varint(field, value) {
+        this.tag(field, 0);
+        return this.rawVarint(value);
+    }
+
+    function flag(field, value) {
+        if(value) {
+            return this.varint(field, 1);
+        }
+        return this.varint(field, 0);
+    }
+
+    function rawBytes(field, content) {
+        this.tag(field, 2);
+        this.rawVarint(content.length);
+        for(i = 0; i < content.length; i = i + 1) {
+            this.bytes.push(content[i]);
+        }
+        return this;
+    }
+
+    function text(field, text) {
+        return this.rawBytes(field, stringToBytes(text, "utf-8"));
+    }
+
+    function message(field, writer) {
+        return this.rawBytes(field, writer.bytes);
+    }
+
+    function wrappedString(field, text) {
+        inner = new ProtoWriter();
+        inner.text(1, text);
+        return this.message(field, inner);
+    }
+
+    function wrappedInt(field, value) {
+        inner = new ProtoWriter();
+        inner.varint(1, value);
+        return this.message(field, inner);
+    }
+}
+
+function grpcWebFrame(writer) {
+    length = writer.bytes.length;
+    frame = [0, bitAnd(shiftRight(length, 24), 255), bitAnd(shiftRight(length, 16), 255), bitAnd(shiftRight(length, 8), 255), bitAnd(length, 255)];
+    for(i = 0; i < length; i = i + 1) {
+        frame.push(writer.bytes[i]);
+    }
+    return frame;
+}
+
+function grpcWebMessage(bodyBytes) {
+    position = 0;
+    while(position + 5 <= bodyBytes.length) {
+        flags = bodyBytes[position];
+        length = bodyBytes[position + 1] * 16777216 + bodyBytes[position + 2] * 65536 + bodyBytes[position + 3] * 256 + bodyBytes[position + 4];
+        start = position + 5;
+        if(flags == 0) {
+            return new ProtoReader(bodyBytes, start, start + length);
+        }
+        position = start + length;
+    }
+    return null;
+}
