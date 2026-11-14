@@ -114,49 +114,139 @@ function galleryResultCeiling() {
     return 10000;
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    if (query == "" && feed == "latest") {
-        return getLatestGallery(page, filters);
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        if (query == "" && feed == "latest") {
+            return getLatestGallery(page, filters);
+        }
+
+        limit = galleryPageSize(pageSize);
+        galleryPage = page;
+        if (galleryPage < 1) {
+            galleryPage = 1;
+        }
+        offset = limit * (galleryPage - 1);
+        if (offset >= galleryResultCeiling()) {
+            return [];
+        }
+        if (offset + limit > galleryResultCeiling()) {
+            limit = galleryResultCeiling() - offset;
+        }
+
+        params = {
+            "limit": limit,
+            "offset": offset,
+            "includes": ["cover_art"]
+        };
+
+        if (query != "") {
+            params["title"] = query;
+        } else if (feed == "popular") {
+            params["order"] = {"followedCount": "desc"};
+        }
+
+        params = applyGalleryFilters(params, filters);
+        params = applyTranslatedFilter(params);
+
+        result = httpGet({
+            "url": "https://api.mangadex.org/manga",
+            "params": params,
+            "paths": {},
+            "throughWeb": false,
+            "headers": {}
+        });
+
+        decoded = decodeApiResponse(result, "mangadex gallery");
+        return buildGalleryItems(decoded["data"], {});
     }
 
-    limit = galleryPageSize(pageSize);
-    galleryPage = page;
-    if (galleryPage < 1) {
-        galleryPage = 1;
+    override function getConcrete(uid) {
+        result = httpGet({
+            "url": "https://api.mangadex.org/manga/:uid",
+            "params": {
+                "includes": ["cover_art", "author", "artist"]
+            },
+            "paths": {
+                ":uid": uid
+            },
+            "throughWeb": false,
+            "headers": {}
+        });
+
+        body = decodeApiResponse(result, "mangadex title details");
+        data = body["data"];
+        attr = data["attributes"];
+
+        title = getMangaTitle(attr["title"]);
+
+        description = "";
+        descMap = attr["description"];
+        if (descMap != null) {
+            enDesc = descMap["en"];
+            if (enDesc != null) {
+                description = enDesc;
+            } else if (descMap.values.isNotEmpty) {
+                description = descMap.values.first;
+            }
+        }
+
+        cover = getCoverUrl(uid, data["relationships"]);
+
+        tags = getTags(attr["tags"]);
+
+        concreteGroups = buildLanguageGroups(uid);
+
+        return buildConcrete({
+            "uid": uid,
+            "title": title,
+            "description": description,
+            "cover": cover,
+            "tags": tags,
+            "status": getStatus(attr["status"]),
+            "alternativeTitles": [],
+            "authors": getPeople(data["relationships"], "author"),
+            "artists": getPeople(data["relationships"], "artist"),
+            "year": attr["year"],
+            "rating": getRating(uid),
+            "url": "https://mangadex.org/title/" + uid,
+            "groups": concreteGroups
+        });
     }
-    offset = limit * (galleryPage - 1);
-    if (offset >= galleryResultCeiling()) {
-        return [];
+
+    override function getPages(uid) {
+        result = httpGet({
+            "url": "https://api.mangadex.org/at-home/server/:chapterId",
+            "params": {},
+            "paths": {
+                ":chapterId": uid
+            },
+            "throughWeb": false,
+            "headers": {}
+        });
+
+        body = decodeApiResponse(result, "mangadex chapter pages");
+
+        if (body["result"] != "ok") {
+            return buildPages({
+                "uid": uid,
+                "value": []
+            });
+        }
+
+        baseUrl = body["baseUrl"];
+        hash = body["chapter"]["hash"];
+        data = body["chapter"]["data"];
+
+        value = [];
+        for (i = 0; i < data.length; i = i + 1) {
+            value.push(baseUrl + "/data/" + hash + "/" + data[i]);
+        }
+
+        return buildPages({
+            "uid": uid,
+            "value": value
+        });
     }
-    if (offset + limit > galleryResultCeiling()) {
-        limit = galleryResultCeiling() - offset;
-    }
-
-    params = {
-        "limit": limit,
-        "offset": offset,
-        "includes": ["cover_art"]
-    };
-
-    if (query != "") {
-        params["title"] = query;
-    } else if (feed == "popular") {
-        params["order"] = {"followedCount": "desc"};
-    }
-
-    params = applyGalleryFilters(params, filters);
-    params = applyTranslatedFilter(params);
-
-    result = httpGet({
-        "url": "https://api.mangadex.org/manga",
-        "params": params,
-        "paths": {},
-        "throughWeb": false,
-        "headers": {}
-    });
-
-    decoded = decodeApiResponse(result, "mangadex gallery");
-    return buildGalleryItems(decoded["data"], {});
 }
 
 function applyTranslatedFilter(translatedParams) {
@@ -679,96 +769,4 @@ function getRating(mangaId) {
     } catch (e) {
         return null;
     }
-}
-
-function getConcrete(uid) {
-    result = httpGet({
-        "url": "https://api.mangadex.org/manga/:uid",
-        "params": {
-            "includes": ["cover_art", "author", "artist"]
-        },
-        "paths": {
-            ":uid": uid
-        },
-        "throughWeb": false,
-        "headers": {}
-    });
-
-    body = decodeApiResponse(result, "mangadex title details");
-    data = body["data"];
-    attr = data["attributes"];
-
-    title = getMangaTitle(attr["title"]);
-
-    description = "";
-    descMap = attr["description"];
-    if (descMap != null) {
-        enDesc = descMap["en"];
-        if (enDesc != null) {
-            description = enDesc;
-        } else if (descMap.values.isNotEmpty) {
-            description = descMap.values.first;
-        }
-    }
-
-    cover = getCoverUrl(uid, data["relationships"]);
-
-    tags = getTags(attr["tags"]);
-
-    concreteGroups = buildLanguageGroups(uid);
-
-    return buildConcrete({
-        "uid": uid,
-        "title": title,
-        "description": description,
-        "cover": cover,
-        "tags": tags,
-        "status": getStatus(attr["status"]),
-        "alternativeTitles": [],
-        "authors": getPeople(data["relationships"], "author"),
-        "artists": getPeople(data["relationships"], "artist"),
-        "year": attr["year"],
-        "rating": getRating(uid),
-        "url": "https://mangadex.org/title/" + uid,
-        "groups": concreteGroups
-    });
-}
-
-function getPages(uid) {
-    result = httpGet({
-        "url": "https://api.mangadex.org/at-home/server/:chapterId",
-        "params": {},
-        "paths": {
-            ":chapterId": uid
-        },
-        "throughWeb": false,
-        "headers": {}
-    });
-
-    body = decodeApiResponse(result, "mangadex chapter pages");
-
-    if (body["result"] != "ok") {
-        return buildPages({
-            "uid": uid,
-            "value": []
-        });
-    }
-
-    baseUrl = body["baseUrl"];
-    hash = body["chapter"]["hash"];
-    data = body["chapter"]["data"];
-
-    value = [];
-    for (i = 0; i < data.length; i = i + 1) {
-        value.push(baseUrl + "/data/" + hash + "/" + data[i]);
-    }
-
-    return buildPages({
-        "uid": uid,
-        "value": value
-    });
-}
-
-function getImageHeaders(uid) {
-    return {};
 }

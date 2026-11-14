@@ -5,9 +5,9 @@
   "type": 0,
   "nsfw": false,
   "language": "Multi",
-  "version": 1,
-  "apiVersion": 2,
-  "minAppVersion": "1.0.0",
+  "version": 2,
+  "apiVersion": 3,
+  "minAppVersion": "1.1.0",
   "filters": [
     {
       "type": "ONE_OF_MULTIPLE",

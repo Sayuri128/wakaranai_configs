@@ -60,8 +60,8 @@ void main() {
   });
 
   group('config', () {
-    test('declares api 2 with feeds and preferences', () {
-      expect(config.apiVersion, 2);
+    test('declares api 3 with feeds and preferences', () {
+      expect(config.apiVersion, 3);
       expect(config.feeds.map((feed) => feed.id), ['popular', 'latest']);
       final languages = config.preferences
           .firstWhere((preference) => preference.key == 'chapterLanguages');
