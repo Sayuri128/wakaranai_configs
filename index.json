@@ -4,9 +4,9 @@
     {
       "category": "manga",
       "path": "manga/acomics",
-      "revision": "021f3501fc28a137",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "7206aa9e9b656897",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "AComics",
         "uid": "e81de5c5-bdb0-43cb-a3d4-a8486ac9ffb0",
@@ -14,9 +14,9 @@
         "type": 0,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "comic"
         ],
@@ -143,9 +143,9 @@
     {
       "category": "manga",
       "path": "manga/asura_scans",
-      "revision": "39c26bd8d9a3643c",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "a6d461a69d00e06a",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Asura Scans",
         "uid": "165aa04a-328a-4b40-b652-ba534eb8b4a9",
@@ -153,9 +153,9 @@
         "type": 0,
         "nsfw": false,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "pricing": "partial",
         "contentKinds": [
           "manhwa",
@@ -312,9 +312,9 @@
     {
       "category": "manga",
       "path": "manga/comizy",
-      "revision": "48065a29316aaa70",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "e54b4d7bd8f8245a",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Comizy",
         "uid": "29d4ab35-798b-450b-b176-047b09efc341",
@@ -322,9 +322,9 @@
         "type": 0,
         "nsfw": true,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -581,9 +581,9 @@
     {
       "category": "manga",
       "path": "manga/cubari",
-      "revision": "468afa96b4dad29f",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "84433a0cb34efe4b",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Cubari",
         "uid": "26fa0287-6fad-450d-b658-119f1a9a10d4",
@@ -591,9 +591,9 @@
         "type": 0,
         "nsfw": false,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "comic"
@@ -612,9 +612,9 @@
     {
       "category": "manga",
       "path": "manga/desu",
-      "revision": "c65b06b6730412fb",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "3c12a8ffda68b2cd",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Desu",
         "uid": "fd12d9ba-e67e-44cc-9fe5-b4a2d69b625a",
@@ -622,9 +622,9 @@
         "type": 0,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -999,9 +999,9 @@
     {
       "category": "manga",
       "path": "manga/dynasty_scans",
-      "revision": "7cd0cbcd61367c08",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "588602b4583a7b92",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Dynasty Scans",
         "uid": "246ad76b-64b3-4c0f-b1d2-9189149dd30e",
@@ -1009,9 +1009,9 @@
         "type": 0,
         "nsfw": true,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -1403,9 +1403,9 @@
     {
       "category": "manga",
       "path": "manga/e_hentai",
-      "revision": "47d4de9ce74d95fc",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "4962f9a1e5a75324",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "E-Hentai",
         "uid": "29361f8b-1476-48a2-937d-40eca66bc9e5",
@@ -1413,9 +1413,9 @@
         "type": 0,
         "nsfw": true,
         "language": "Multi",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "doujinshi",
           "manga"
@@ -1525,9 +1525,9 @@
     {
       "category": "manga",
       "path": "manga/flame_comics",
-      "revision": "901bd92afead0a59",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "96126caac658922b",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Flame Comics",
         "uid": "cec28702-aa1e-4c70-89af-5d0be88a7fc0",
@@ -1535,9 +1535,9 @@
         "type": 0,
         "nsfw": false,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manhwa",
           "manhua",
@@ -2544,9 +2544,9 @@
     {
       "category": "manga",
       "path": "manga/honey_manga",
-      "revision": "ecf78cc4fd70b886",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "5b5f6e97401604aa",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Honey Manga",
         "uid": "2d4ba423-ca46-48d3-9dc1-d38def1a80ee",
@@ -2555,9 +2555,9 @@
         "nsfw": false,
         "pricing": "partial",
         "language": "Українська",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -2740,9 +2740,9 @@
     {
       "category": "manga",
       "path": "manga/kavita",
-      "revision": "6d0d70f48cadf063",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "5ea9dc8cb461de94",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Kavita",
         "uid": "39ac5954-ef65-457b-b423-2636b94457c7",
@@ -2751,9 +2751,9 @@
         "nsfw": false,
         "sourceType": "self-hosted",
         "language": "Multi",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "comic"
@@ -3259,9 +3259,9 @@
     {
       "category": "manga",
       "path": "manga/komga",
-      "revision": "aba6f3aac7ee0c39",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "ac47e91276959881",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Komga",
         "uid": "c5d2c5b7-bd3e-4a96-933a-24b2b645fa68",
@@ -3270,9 +3270,9 @@
         "nsfw": false,
         "sourceType": "self-hosted",
         "language": "Multi",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "comic"
@@ -3498,9 +3498,9 @@
     {
       "category": "manga",
       "path": "manga/manga_buff",
-      "revision": "97018ac2bd746fc1",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "4968e95ad638b765",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "MangaBuff",
         "uid": "2a56d94c-1146-4640-9b98-9e16d108b6f2",
@@ -3508,9 +3508,9 @@
         "type": 0,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -3958,9 +3958,9 @@
     {
       "category": "manga",
       "path": "manga/manga_dex",
-      "revision": "28ed25593c4b930a",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "fa9e936b55b947e3",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "MangaDex",
         "uid": "23cf3ac5-3c7b-4914-9031-0d2c0e5a84b9",
@@ -3968,9 +3968,9 @@
         "type": 0,
         "nsfw": false,
         "language": "Multi",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "filters": [
           {
             "type": "ONE_OF_MULTIPLE",
@@ -4216,8 +4216,9 @@
     {
       "category": "manga",
       "path": "manga/manga_in_ua",
-      "revision": "4f55ddf2a7c9af03",
-      "apiVersion": 1,
+      "revision": "242238a2c05040c0",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Manga/in/UA",
         "uid": "fd4a9341-5cb4-4d24-ac1a-f9183f3e9b0a",
@@ -4225,7 +4226,9 @@
         "type": 0,
         "nsfw": false,
         "language": "Українська",
-        "version": 1,
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "filters": [],
         "protectorConfig": {
           "pingUrl": "https://manga.in.ua/mangas/page/1",
@@ -4238,9 +4241,9 @@
     {
       "category": "manga",
       "path": "manga/manga_katana",
-      "revision": "8e8d066fb7a08dd4",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "e48b1f474d5bd690",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "MangaKatana",
         "uid": "284dd725-2ffb-48a6-bb05-2cbc696f53e1",
@@ -4248,9 +4251,9 @@
         "type": 0,
         "nsfw": false,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -5197,9 +5200,9 @@
     {
       "category": "manga",
       "path": "manga/manganato",
-      "revision": "da7d6db50a4178a2",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "e1309cf639b9f9de",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "MangaNato",
         "uid": "e63a443b-1145-434e-b269-4908d771d88d",
@@ -5207,9 +5210,9 @@
         "type": 0,
         "nsfw": false,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -5402,9 +5405,9 @@
     {
       "category": "manga",
       "path": "manga/mangapill",
-      "revision": "ac395a5bd4e89276",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "ddf4fc951f0691fc",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "MangaPill",
         "uid": "b3600b02-4f4e-499f-8c1b-9fbe988493b9",
@@ -5412,9 +5415,9 @@
         "type": 0,
         "nsfw": false,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhua"
@@ -5659,8 +5662,9 @@
     {
       "category": "manga",
       "path": "manga/nhentai",
-      "revision": "7d6fb194a9fa6d24",
-      "apiVersion": 1,
+      "revision": "837c54dde32bde53",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "NHentai",
         "uid": "26bf8976-5952-461c-b9c1-fdc505be275c",
@@ -5668,7 +5672,9 @@
         "type": 0,
         "nsfw": true,
         "language": "Multi",
-        "version": 1,
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "filters": [],
         "protectorConfig": {
           "pingUrl": "https://nhentai.net",
@@ -5681,9 +5687,9 @@
     {
       "category": "manga",
       "path": "manga/opds",
-      "revision": "ef4b7f06494fba16",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "f6f014d16d6446ec",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "OPDS",
         "uid": "57e20190-051b-40e4-ae28-c22cf8a29ee5",
@@ -5692,9 +5698,9 @@
         "nsfw": false,
         "sourceType": "self-hosted",
         "language": "Multi",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "comic"
@@ -5728,9 +5734,9 @@
     {
       "category": "manga",
       "path": "manga/pururin",
-      "revision": "487c8b53d7e0c2bb",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "a2cd1c03346045cb",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Pururin",
         "uid": "cdf48bb7-1b0a-464d-97e0-8f9d73ae8e32",
@@ -5738,9 +5744,9 @@
         "type": 0,
         "nsfw": true,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "doujinshi",
           "manga"
@@ -5777,9 +5783,9 @@
     {
       "category": "manga",
       "path": "manga/remanga",
-      "revision": "644fcb2208edaf31",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "cf194f60266c0ff5",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "ReManga",
         "uid": "1004f7d4-5694-45fe-87dc-0fccf0d3eaf1",
@@ -5788,9 +5794,9 @@
         "nsfw": false,
         "pricing": "partial",
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -6186,9 +6192,9 @@
     {
       "category": "manga",
       "path": "manga/senkuro",
-      "revision": "17d765cffa3c81ae",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "3cac41df22285d9e",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Senkuro",
         "uid": "3d3e4b4c-8ec9-425c-a4d4-0af933f12470",
@@ -6196,9 +6202,9 @@
         "type": 0,
         "nsfw": false,
         "language": "Русский",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -7727,9 +7733,9 @@
     {
       "category": "manga",
       "path": "manga/suwayomi",
-      "revision": "1388423a9be27e52",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "d74482a7da90df54",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Suwayomi",
         "uid": "bca2221e-2482-44c8-bace-d3ec5438e5e6",
@@ -7738,9 +7744,9 @@
         "nsfw": false,
         "sourceType": "self-hosted",
         "language": "Multi",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -7875,9 +7881,9 @@
     {
       "category": "manga",
       "path": "manga/weeb_central",
-      "revision": "998b053997652a54",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "be3eb2df6f946320",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "WeebCentral",
         "uid": "afcdaad6-9edf-4a21-a20e-c58227107882",
@@ -7885,9 +7891,9 @@
         "type": 0,
         "nsfw": false,
         "language": "English",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
@@ -8013,9 +8019,9 @@
     {
       "category": "manga",
       "path": "manga/zenko",
-      "revision": "f93fa64c59a50302",
-      "apiVersion": 2,
-      "minAppVersion": "1.0.0",
+      "revision": "cbeba0cecbccd5e2",
+      "apiVersion": 3,
+      "minAppVersion": "1.1.0",
       "config": {
         "name": "Zenko",
         "uid": "116023de-beed-456a-a365-4b236ce9a620",
@@ -8023,9 +8029,9 @@
         "type": 0,
         "nsfw": false,
         "language": "Українська",
-        "version": 1,
-        "apiVersion": 2,
-        "minAppVersion": "1.0.0",
+        "version": 2,
+        "apiVersion": 3,
+        "minAppVersion": "1.1.0",
         "contentKinds": [
           "manga",
           "manhwa",
