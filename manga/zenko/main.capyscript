@@ -178,39 +178,114 @@ function zenkoCatalogQuery(catalogFilters) {
     return queryParts.join("&");
 }
 
-function getGallery(page, query, filters) {
-    searchText = "";
-    if (query != null) {
-        searchText = query.trim();
-    }
-    pageOffset = page - 1;
-    pageOffset = pageOffset * zenkoPageSize();
-    titlesPage = null;
-    if (searchText != "") {
-        titlesPage = zenkoRequest(zenkoApiBase() + "/titles", {
-            "limit": parseString(zenkoPageSize()),
-            "offset": parseString(pageOffset),
-            "name": searchText
-        }, {}, "search");
-    } else {
-        catalogUrl = zenkoApiBase() + "/titles?" + zenkoCatalogQuery(filters) + "&limit=" + parseString(zenkoPageSize()) + "&offset=" + parseString(pageOffset) + "&_=1";
-        titlesPage = zenkoRequest(catalogUrl, {}, {"&_=1?": ""}, "catalog page " + parseString(page));
-    }
-    titleItems = titlesPage["data"];
-    if (titleItems == null) {
-        return [];
-    }
-    galleryItems = [];
-    for (ti = 0; ti < titleItems.length; ti = ti + 1) {
-        if (titleItems[ti]["id"] == null) {
-            continue;
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters) {
+        searchText = "";
+        if (query != null) {
+            searchText = query.trim();
         }
-        if (titleItems[ti]["category"] == "RANOBE") {
-            continue;
+        pageOffset = page - 1;
+        pageOffset = pageOffset * zenkoPageSize();
+        titlesPage = null;
+        if (searchText != "") {
+            titlesPage = zenkoRequest(zenkoApiBase() + "/titles", {
+                "limit": parseString(zenkoPageSize()),
+                "offset": parseString(pageOffset),
+                "name": searchText
+            }, {}, "search");
+        } else {
+            catalogUrl = zenkoApiBase() + "/titles?" + zenkoCatalogQuery(filters) + "&limit=" + parseString(zenkoPageSize()) + "&offset=" + parseString(pageOffset) + "&_=1";
+            titlesPage = zenkoRequest(catalogUrl, {}, {"&_=1?": ""}, "catalog page " + parseString(page));
         }
-        galleryItems.push(zenkoGalleryItem(titleItems[ti]));
+        titleItems = titlesPage["data"];
+        if (titleItems == null) {
+            return [];
+        }
+        galleryItems = [];
+        for (ti = 0; ti < titleItems.length; ti = ti + 1) {
+            if (titleItems[ti]["id"] == null) {
+                continue;
+            }
+            if (titleItems[ti]["category"] == "RANOBE") {
+                continue;
+            }
+            galleryItems.push(zenkoGalleryItem(titleItems[ti]));
+        }
+        return galleryItems;
     }
-    return galleryItems;
+
+    override function getConcrete(uid, data) {
+        titleId = uid;
+        titleInfo = zenkoRequest(zenkoApiBase() + "/titles/" + titleId, {}, {}, "title " + titleId);
+        alternativeNames = [];
+        englishName = titleInfo["engName"];
+        if (englishName != null && englishName != "") {
+            alternativeNames.push(englishName);
+        }
+        originalName = titleInfo["originalName"];
+        if (originalName != null && originalName != "" && alternativeNames.contains(originalName) == false) {
+            alternativeNames.push(originalName);
+        }
+        titleTags = zenkoNamesOf(titleInfo["genres"]);
+        extraTags = zenkoNamesOf(titleInfo["tags"]);
+        for (et = 0; et < extraTags.length; et = et + 1) {
+            if (titleTags.contains(extraTags[et]) == false) {
+                titleTags.push(extraTags[et]);
+            }
+        }
+        titleDescription = titleInfo["description"];
+        if (titleDescription == null) {
+            titleDescription = "";
+        }
+        return buildConcrete({
+            "uid": titleId,
+            "title": titleInfo["name"],
+            "cover": zenkoImageUrl(titleInfo["coverImg"]),
+            "description": titleDescription,
+            "tags": titleTags,
+            "status": zenkoStatus(titleInfo["status"]),
+            "alternativeTitles": alternativeNames,
+            "authors": zenkoNamesOf(titleInfo["writers"]),
+            "artists": zenkoNamesOf(titleInfo["painters"]),
+            "year": titleInfo["releaseYear"],
+            "url": "https://zenko.online/titles/" + titleId,
+            "groups": zenkoChapterGroups(titleId)
+        });
+    }
+
+    override function getPages(uid, data) {
+        chapterId = uid;
+        chapterInfo = zenkoRequest(zenkoApiBase() + "/chapters/" + chapterId, {}, {}, "chapter " + chapterId);
+        chapterPages = chapterInfo["pages"];
+        if (chapterPages == null || chapterPages.isEmpty) {
+            throwSourceError("notFound", "Zenko returned no pages for chapter " + chapterId);
+        }
+        pageLinks = [];
+        for (order = 0; order < chapterPages.length; order = order + 1) {
+            for (cp = 0; cp < chapterPages.length; cp = cp + 1) {
+                if (chapterPages[cp]["order"] == order) {
+                    pageLinks.push(zenkoImageUrl(chapterPages[cp]["content"]));
+                }
+            }
+        }
+        if (pageLinks.length != chapterPages.length) {
+            pageLinks = [];
+            for (up = 0; up < chapterPages.length; up = up + 1) {
+                pageLinks.push(zenkoImageUrl(chapterPages[up]["content"]));
+            }
+        }
+        return buildPages({
+            "uid": chapterId,
+            "value": pageLinks
+        });
+    }
+
+    override function getImageHeaders(uid) {
+        return {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+            "Referer": "https://zenko.online/"
+        };
+    }
 }
 
 function zenkoNumber(numberText) {
@@ -302,77 +377,4 @@ function zenkoChapterGroups(titleId) {
         builtGroups.push(buildChapterGroups({"title": groupNames[bg], "elements": groupChapters[bg]}));
     }
     return builtGroups;
-}
-
-function getConcrete(uid, data) {
-    titleId = uid;
-    titleInfo = zenkoRequest(zenkoApiBase() + "/titles/" + titleId, {}, {}, "title " + titleId);
-    alternativeNames = [];
-    englishName = titleInfo["engName"];
-    if (englishName != null && englishName != "") {
-        alternativeNames.push(englishName);
-    }
-    originalName = titleInfo["originalName"];
-    if (originalName != null && originalName != "" && alternativeNames.contains(originalName) == false) {
-        alternativeNames.push(originalName);
-    }
-    titleTags = zenkoNamesOf(titleInfo["genres"]);
-    extraTags = zenkoNamesOf(titleInfo["tags"]);
-    for (et = 0; et < extraTags.length; et = et + 1) {
-        if (titleTags.contains(extraTags[et]) == false) {
-            titleTags.push(extraTags[et]);
-        }
-    }
-    titleDescription = titleInfo["description"];
-    if (titleDescription == null) {
-        titleDescription = "";
-    }
-    return buildConcrete({
-        "uid": titleId,
-        "title": titleInfo["name"],
-        "cover": zenkoImageUrl(titleInfo["coverImg"]),
-        "description": titleDescription,
-        "tags": titleTags,
-        "status": zenkoStatus(titleInfo["status"]),
-        "alternativeTitles": alternativeNames,
-        "authors": zenkoNamesOf(titleInfo["writers"]),
-        "artists": zenkoNamesOf(titleInfo["painters"]),
-        "year": titleInfo["releaseYear"],
-        "url": "https://zenko.online/titles/" + titleId,
-        "groups": zenkoChapterGroups(titleId)
-    });
-}
-
-function getPages(uid, data) {
-    chapterId = uid;
-    chapterInfo = zenkoRequest(zenkoApiBase() + "/chapters/" + chapterId, {}, {}, "chapter " + chapterId);
-    chapterPages = chapterInfo["pages"];
-    if (chapterPages == null || chapterPages.isEmpty) {
-        throwSourceError("notFound", "Zenko returned no pages for chapter " + chapterId);
-    }
-    pageLinks = [];
-    for (order = 0; order < chapterPages.length; order = order + 1) {
-        for (cp = 0; cp < chapterPages.length; cp = cp + 1) {
-            if (chapterPages[cp]["order"] == order) {
-                pageLinks.push(zenkoImageUrl(chapterPages[cp]["content"]));
-            }
-        }
-    }
-    if (pageLinks.length != chapterPages.length) {
-        pageLinks = [];
-        for (up = 0; up < chapterPages.length; up = up + 1) {
-            pageLinks.push(zenkoImageUrl(chapterPages[up]["content"]));
-        }
-    }
-    return buildPages({
-        "uid": chapterId,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid) {
-    return {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
-        "Referer": "https://zenko.online/"
-    };
 }
