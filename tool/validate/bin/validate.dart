@@ -77,6 +77,7 @@ const Map<String, int> _functionApiVersions = {
   'storageRemove': 2,
   'throwSourceError': 2,
   'currentMirror': 2,
+  'httpGetAll': 3,
 };
 
 const Map<String, int> _configFieldApiVersions = {
