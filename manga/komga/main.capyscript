@@ -208,45 +208,103 @@ function legacySeriesParams(legacyParams, legacyQuery, legacyFilters, legacyLibr
     return legacyParams;
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    gallerySize = galleryPageSize(pageSize);
-    galleryPage = page;
-    if (galleryPage < 1) {
-        galleryPage = 1;
-    }
-    searchText = "";
-    if (query != null) {
-        searchText = query.trim();
-    }
-    libraryIds = selectedLibraryIds();
-
-    listParams = {"page": galleryPage - 1, "size": gallerySize};
-    listSort = seriesSort(searchText, feed);
-    if (listSort != null) {
-        listParams["sort"] = listSort;
-    }
-    listBody = {"condition": seriesConditions(filters, libraryIds)};
-    if (searchText != "") {
-        listBody["fullTextSearch"] = searchText;
-    }
-
-    listResponse = sendKomgaRequest("POST", "/api/v1/series/list", listParams, listBody);
-    if (isMissingEndpoint(listResponse)) {
-        legacyParams = legacySeriesParams({"page": galleryPage - 1, "size": gallerySize}, searchText, filters, libraryIds);
-        if (listSort != null) {
-            legacyParams["sort"] = listSort;
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        gallerySize = galleryPageSize(pageSize);
+        galleryPage = page;
+        if (galleryPage < 1) {
+            galleryPage = 1;
         }
-        listResponse = sendKomgaRequest("GET", "/api/v1/series", legacyParams, null);
-    }
-    seriesPage = decodeKomgaResponse(listResponse, "series list");
+        searchText = "";
+        if (query != null) {
+            searchText = query.trim();
+        }
+        libraryIds = selectedLibraryIds();
 
-    serverUrl = komgaServerUrl();
-    galleryItems = [];
-    seriesList = seriesPage["content"];
-    for (si = 0; si < seriesList.length; si = si + 1) {
-        galleryItems.push(seriesGalleryItem(serverUrl, seriesList[si]));
+        listParams = {"page": galleryPage - 1, "size": gallerySize};
+        listSort = seriesSort(searchText, feed);
+        if (listSort != null) {
+            listParams["sort"] = listSort;
+        }
+        listBody = {"condition": seriesConditions(filters, libraryIds)};
+        if (searchText != "") {
+            listBody["fullTextSearch"] = searchText;
+        }
+
+        listResponse = sendKomgaRequest("POST", "/api/v1/series/list", listParams, listBody);
+        if (isMissingEndpoint(listResponse)) {
+            legacyParams = legacySeriesParams({"page": galleryPage - 1, "size": gallerySize}, searchText, filters, libraryIds);
+            if (listSort != null) {
+                legacyParams["sort"] = listSort;
+            }
+            listResponse = sendKomgaRequest("GET", "/api/v1/series", legacyParams, null);
+        }
+        seriesPage = decodeKomgaResponse(listResponse, "series list");
+
+        serverUrl = komgaServerUrl();
+        galleryItems = [];
+        seriesList = seriesPage["content"];
+        for (si = 0; si < seriesList.length; si = si + 1) {
+            galleryItems.push(seriesGalleryItem(serverUrl, seriesList[si]));
+        }
+        return galleryItems;
     }
-    return galleryItems;
+
+    override function getConcrete(uid) {
+        serverUrl = komgaServerUrl();
+        concreteSeries = komgaGet("/api/v1/series/" + uid, {}, "series details");
+        concreteTitle = seriesTitleOf(concreteSeries);
+        seriesBooks = fetchSeriesBooks(uid);
+        chapterElements = [];
+        for (bi = 0; bi < seriesBooks.length; bi = bi + 1) {
+            chapterElements.push(bookChapter(seriesBooks[bi]));
+        }
+        concreteGroups = [buildChapterGroups({"title": "Books", "elements": chapterElements})];
+        concreteCover = seriesCoverUrl(serverUrl, uid);
+        concreteDescription = seriesDescription(concreteSeries);
+        concreteTags = seriesGenres(concreteSeries);
+        concreteStatus = seriesStatusOf(concreteSeries["metadata"]["status"]);
+        concreteAlternatives = alternativeTitlesOf(concreteSeries, concreteTitle);
+        concreteAuthors = peopleWithRoles(concreteSeries, ["writer"]);
+        concreteArtists = peopleWithRoles(concreteSeries, ["penciller", "inker", "colorist", "cover"]);
+        concreteYear = releaseYearOf(concreteSeries);
+        concreteUrl = serverUrl + "/series/" + uid;
+        return buildConcrete({
+            "uid": uid,
+            "title": concreteTitle,
+            "cover": concreteCover,
+            "description": concreteDescription,
+            "tags": concreteTags,
+            "status": concreteStatus,
+            "alternativeTitles": concreteAlternatives,
+            "authors": concreteAuthors,
+            "artists": concreteArtists,
+            "year": concreteYear,
+            "url": concreteUrl,
+            "groups": concreteGroups
+        });
+    }
+
+    override function getPages(uid) {
+        serverUrl = komgaServerUrl();
+        pagesBook = komgaGet("/api/v1/books/" + uid, {}, "book details");
+        checkBookReadable(pagesBook);
+        bookPages = komgaGet("/api/v1/books/" + uid + "/pages", {}, "book pages");
+        pageUrls = [];
+        for (pi = 0; pi < bookPages.length; pi = pi + 1) {
+            bookPage = bookPages[pi];
+            pageUrl = serverUrl + "/api/v1/books/" + uid + "/pages/" + parseString(bookPage["number"]);
+            if (needsConversion(bookPage["mediaType"])) {
+                pageUrl = pageUrl + "?convert=png";
+            }
+            pageUrls.push(pageUrl);
+        }
+        return buildPages({"uid": uid, "value": pageUrls});
+    }
+
+    override function getImageHeaders(uid) {
+        return komgaAuthHeaders();
+    }
 }
 
 function seriesTitleOf(titledSeries) {
@@ -464,41 +522,6 @@ function bookChapter(chapterBook) {
     });
 }
 
-function getConcrete(uid) {
-    serverUrl = komgaServerUrl();
-    concreteSeries = komgaGet("/api/v1/series/" + uid, {}, "series details");
-    concreteTitle = seriesTitleOf(concreteSeries);
-    seriesBooks = fetchSeriesBooks(uid);
-    chapterElements = [];
-    for (bi = 0; bi < seriesBooks.length; bi = bi + 1) {
-        chapterElements.push(bookChapter(seriesBooks[bi]));
-    }
-    concreteGroups = [buildChapterGroups({"title": "Books", "elements": chapterElements})];
-    concreteCover = seriesCoverUrl(serverUrl, uid);
-    concreteDescription = seriesDescription(concreteSeries);
-    concreteTags = seriesGenres(concreteSeries);
-    concreteStatus = seriesStatusOf(concreteSeries["metadata"]["status"]);
-    concreteAlternatives = alternativeTitlesOf(concreteSeries, concreteTitle);
-    concreteAuthors = peopleWithRoles(concreteSeries, ["writer"]);
-    concreteArtists = peopleWithRoles(concreteSeries, ["penciller", "inker", "colorist", "cover"]);
-    concreteYear = releaseYearOf(concreteSeries);
-    concreteUrl = serverUrl + "/series/" + uid;
-    return buildConcrete({
-        "uid": uid,
-        "title": concreteTitle,
-        "cover": concreteCover,
-        "description": concreteDescription,
-        "tags": concreteTags,
-        "status": concreteStatus,
-        "alternativeTitles": concreteAlternatives,
-        "authors": concreteAuthors,
-        "artists": concreteArtists,
-        "year": concreteYear,
-        "url": concreteUrl,
-        "groups": concreteGroups
-    });
-}
-
 function needsConversion(pageMediaType) {
     if (pageMediaType == null) {
         return false;
@@ -523,25 +546,4 @@ function checkBookReadable(readableBook) {
         throwSourceError("unsupported", "This book is a text EPUB; only comic pages can be shown");
     }
     return null;
-}
-
-function getPages(uid) {
-    serverUrl = komgaServerUrl();
-    pagesBook = komgaGet("/api/v1/books/" + uid, {}, "book details");
-    checkBookReadable(pagesBook);
-    bookPages = komgaGet("/api/v1/books/" + uid + "/pages", {}, "book pages");
-    pageUrls = [];
-    for (pi = 0; pi < bookPages.length; pi = pi + 1) {
-        bookPage = bookPages[pi];
-        pageUrl = serverUrl + "/api/v1/books/" + uid + "/pages/" + parseString(bookPage["number"]);
-        if (needsConversion(bookPage["mediaType"])) {
-            pageUrl = pageUrl + "?convert=png";
-        }
-        pageUrls.push(pageUrl);
-    }
-    return buildPages({"uid": uid, "value": pageUrls});
-}
-
-function getImageHeaders(uid) {
-    return komgaAuthHeaders();
 }
