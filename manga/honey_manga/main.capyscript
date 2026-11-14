@@ -172,35 +172,107 @@ function honeyCatalogBody(page, catalogFilters) {
     };
 }
 
-function getGallery(page, query, filters) {
-    searchText = "";
-    if (query != null) {
-        searchText = query.trim();
-    }
-    foundItems = [];
-    if (searchText != "") {
-        if (page > 1) {
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters) {
+        searchText = "";
+        if (query != null) {
+            searchText = query.trim();
+        }
+        foundItems = [];
+        if (searchText != "") {
+            if (page > 1) {
+                return [];
+            }
+            foundItems = honeyGet("https://search.api.honey-manga.com.ua/v2/manga/pattern", {"query": searchText}, "search");
+        } else {
+            catalogPage = honeyPost(honeyApiBase() + "/v2/manga/cursor-list", honeyCatalogBody(page, filters), "catalog page " + parseString(page));
+            foundItems = catalogPage["data"];
+        }
+        if (foundItems == null) {
             return [];
         }
-        foundItems = honeyGet("https://search.api.honey-manga.com.ua/v2/manga/pattern", {"query": searchText}, "search");
-    } else {
-        catalogPage = honeyPost(honeyApiBase() + "/v2/manga/cursor-list", honeyCatalogBody(page, filters), "catalog page " + parseString(page));
-        foundItems = catalogPage["data"];
-    }
-    if (foundItems == null) {
-        return [];
-    }
-    galleryItems = [];
-    for (fi = 0; fi < foundItems.length; fi = fi + 1) {
-        if (foundItems[fi]["id"] == null) {
-            continue;
+        galleryItems = [];
+        for (fi = 0; fi < foundItems.length; fi = fi + 1) {
+            if (foundItems[fi]["id"] == null) {
+                continue;
+            }
+            if (foundItems[fi]["type"] == "Новела") {
+                continue;
+            }
+            galleryItems.push(honeyGalleryItem(foundItems[fi]));
         }
-        if (foundItems[fi]["type"] == "Новела") {
-            continue;
-        }
-        galleryItems.push(honeyGalleryItem(foundItems[fi]));
+        return galleryItems;
     }
-    return galleryItems;
+
+    override function getConcrete(uid, data) {
+        mangaId = uid;
+        mangaInfo = honeyGet(honeyApiBase() + "/manga/" + mangaId, {}, mangaId);
+        mangaTags = honeySplitNames(mangaInfo["genres"]);
+        extraTags = honeySplitNames(mangaInfo["tags"]);
+        for (et = 0; et < extraTags.length; et = et + 1) {
+            if (mangaTags.contains(extraTags[et]) == false) {
+                mangaTags.push(extraTags[et]);
+            }
+        }
+        mangaDescription = mangaInfo["description"];
+        if (mangaDescription == null) {
+            mangaDescription = "";
+        }
+        mangaChapters = honeyChapters(mangaId);
+        chapterGroups = [];
+        if (mangaChapters.isEmpty == false) {
+            chapterGroups.push(buildChapterGroups({"title": "Розділи", "elements": mangaChapters}));
+        }
+        return buildConcrete({
+            "uid": mangaId,
+            "title": mangaInfo["title"],
+            "cover": honeyPoster(mangaInfo),
+            "description": mangaDescription,
+            "tags": mangaTags,
+            "status": honeyStatus(mangaInfo["titleStatus"]),
+            "alternativeTitles": honeyAlternativeTitles(mangaInfo["alternativeTitle"]),
+            "authors": honeySplitNames(mangaInfo["authors"]),
+            "artists": honeySplitNames(mangaInfo["artists"]),
+            "rating": mangaInfo["rate"],
+            "url": "https://honey-manga.com.ua/book/" + mangaId,
+            "groups": chapterGroups
+        });
+    }
+
+    override function getPages(uid, data) {
+        resourcesId = uid;
+        framesInfo = honeyGet(honeyApiBase() + "/chapter/frames/" + resourcesId, {}, "chapter " + resourcesId);
+        frameIds = framesInfo["resourceIds"];
+        pageLinks = [];
+        if (frameIds != null) {
+            framesDone = false;
+            for (fr = 0; fr < 1000; fr = fr + 1) {
+                if (framesDone) {
+                    continue;
+                }
+                frameId = frameIds[parseString(fr)];
+                if (frameId == null) {
+                    framesDone = true;
+                    continue;
+                }
+                pageLinks.push(honeyImageUrl(frameId));
+            }
+        }
+        if (pageLinks.isEmpty) {
+            throwSourceError("notFound", "Honey Manga returned no pages for chapter " + resourcesId);
+        }
+        return buildPages({
+            "uid": resourcesId,
+            "value": pageLinks
+        });
+    }
+
+    override function getImageHeaders(uid) {
+        return {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
+            "Referer": "https://honey-manga.com.ua/"
+        };
+    }
 }
 
 function honeyNumberText(numberValue) {
@@ -315,74 +387,4 @@ function honeyAlternativeTitles(alternativeText) {
         }
     }
     return alternativeTitles;
-}
-
-function getConcrete(uid, data) {
-    mangaId = uid;
-    mangaInfo = honeyGet(honeyApiBase() + "/manga/" + mangaId, {}, mangaId);
-    mangaTags = honeySplitNames(mangaInfo["genres"]);
-    extraTags = honeySplitNames(mangaInfo["tags"]);
-    for (et = 0; et < extraTags.length; et = et + 1) {
-        if (mangaTags.contains(extraTags[et]) == false) {
-            mangaTags.push(extraTags[et]);
-        }
-    }
-    mangaDescription = mangaInfo["description"];
-    if (mangaDescription == null) {
-        mangaDescription = "";
-    }
-    mangaChapters = honeyChapters(mangaId);
-    chapterGroups = [];
-    if (mangaChapters.isEmpty == false) {
-        chapterGroups.push(buildChapterGroups({"title": "Розділи", "elements": mangaChapters}));
-    }
-    return buildConcrete({
-        "uid": mangaId,
-        "title": mangaInfo["title"],
-        "cover": honeyPoster(mangaInfo),
-        "description": mangaDescription,
-        "tags": mangaTags,
-        "status": honeyStatus(mangaInfo["titleStatus"]),
-        "alternativeTitles": honeyAlternativeTitles(mangaInfo["alternativeTitle"]),
-        "authors": honeySplitNames(mangaInfo["authors"]),
-        "artists": honeySplitNames(mangaInfo["artists"]),
-        "rating": mangaInfo["rate"],
-        "url": "https://honey-manga.com.ua/book/" + mangaId,
-        "groups": chapterGroups
-    });
-}
-
-function getPages(uid, data) {
-    resourcesId = uid;
-    framesInfo = honeyGet(honeyApiBase() + "/chapter/frames/" + resourcesId, {}, "chapter " + resourcesId);
-    frameIds = framesInfo["resourceIds"];
-    pageLinks = [];
-    if (frameIds != null) {
-        framesDone = false;
-        for (fr = 0; fr < 1000; fr = fr + 1) {
-            if (framesDone) {
-                continue;
-            }
-            frameId = frameIds[parseString(fr)];
-            if (frameId == null) {
-                framesDone = true;
-                continue;
-            }
-            pageLinks.push(honeyImageUrl(frameId));
-        }
-    }
-    if (pageLinks.isEmpty) {
-        throwSourceError("notFound", "Honey Manga returned no pages for chapter " + resourcesId);
-    }
-    return buildPages({
-        "uid": resourcesId,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid) {
-    return {
-        "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36",
-        "Referer": "https://honey-manga.com.ua/"
-    };
 }
