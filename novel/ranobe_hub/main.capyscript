@@ -65,27 +65,103 @@ function ranobeHubAbsolute(link) {
     return linkText;
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    trimmedQuery = "";
-    if(query != null) {
-        trimmedQuery = parseString(query).trim();
-    }
-    if(trimmedQuery != "") {
+class Extension extends NovelSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        trimmedQuery = "";
+        if(query != null) {
+            trimmedQuery = parseString(query).trim();
+        }
+        if(trimmedQuery != "") {
+            if(page > 1) {
+                return [];
+            }
+            searchResult = ranobeHubJson("/api/search?q=" + urlEncode(trimmedQuery) + "&rh_client=modern", "ranobehub search");
+            return ranobeHubGalleryItems(searchResult["books"]);
+        }
+        catalogQuery = ranobeHubCatalogQuery(filters, feed);
         if(page > 1) {
+            catalogQuery = catalogQuery + "&page=" + parseString(page);
+        }
+        catalog = ranobeHubJson("/api/catalog?" + catalogQuery, "ranobehub catalog");
+        if(catalog["pages"] != null && page > catalog["pages"]) {
             return [];
         }
-        searchResult = ranobeHubJson("/api/search?q=" + urlEncode(trimmedQuery) + "&rh_client=modern", "ranobehub search");
-        return ranobeHubGalleryItems(searchResult["books"]);
+        return ranobeHubGalleryItems(catalog["items"]);
     }
-    catalogQuery = ranobeHubCatalogQuery(filters, feed);
-    if(page > 1) {
-        catalogQuery = catalogQuery + "&page=" + parseString(page);
+
+    override function getConcrete(uid, data) {
+        body = ranobeHubRequest(ranobeHubBaseUrl() + "/ranobe/" + uid, {}, "text/html,application/xhtml+xml", "ranobehub title");
+        document = createHTMLParser(body);
+        shownTitle = ranobeHubText(document, ".book-copy h1");
+        if(shownTitle == "") {
+            throw "RanobeHub returned an unexpected page (ranobehub title)";
+        }
+        alternativeTitles = [];
+        originalTitle = ranobeHubText(document, ".book-original-title");
+        if(originalTitle != "") {
+            alternativeTitles.push(originalTitle);
+        }
+        yearText = ranobeHubText(document, ".book-kicker-year");
+        year = null;
+        if(yearText != "") {
+            year = parseInt(yearText);
+        }
+        chapters = ranobeHubChapters(uid);
+        groups = [];
+        if(chapters.length > 0) {
+            groups.push(buildChapterGroups({
+                "title": "Главы",
+                "elements": chapters
+            }));
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": shownTitle,
+            "cover": ranobeHubCover(document),
+            "description": ranobeHubDescription(document),
+            "tags": ranobeHubTexts(document, ".book-hero-taxonomy nav a"),
+            "status": ranobeHubStatus(ranobeHubText(document, ".book-kicker-status")),
+            "alternativeTitles": alternativeTitles,
+            "authors": ranobeHubTexts(document, ".book-author-byline a.book-credit-chip strong"),
+            "year": year,
+            "url": ranobeHubBaseUrl() + "/ranobe/" + uid,
+            "groups": groups
+        });
     }
-    catalog = ranobeHubJson("/api/catalog?" + catalogQuery, "ranobehub catalog");
-    if(catalog["pages"] != null && page > catalog["pages"]) {
-        return [];
+
+    override function getChapterText(uid, data) {
+        uidParts = uid.split("/");
+        chapterId = uidParts[1];
+        body = ranobeHubRequest(ranobeHubBaseUrl() + "/ranobe/" + uidParts[0] + "/chapter/" + chapterId, {}, "text/html,application/xhtml+xml", "ranobehub chapter");
+        document = createHTMLParser(body);
+        content = document.querySelector("#reader-content-" + chapterId);
+        if(content == null) {
+            if(body.contains("content-access")) {
+                throwSourceError("loginRequired", "RanobeHub sells early access to this chapter");
+            }
+            throw "RanobeHub returned an unexpected page (ranobehub chapter)";
+        }
+        segments = content.querySelectorAll(".reader-content-segment");
+        parts = [];
+        for(s = 0; s < segments.length; s = s + 1) {
+            parts.push(ranobeHubInnerHtml(segments[s]));
+        }
+        chapterHtml = parts.join("").replaceAll('src="/', 'src="' + ranobeHubBaseUrl() + '/');
+        if(chapterHtml.trim() == "") {
+            throw "the chapter has no text (ranobehub chapter)";
+        }
+        chapterTitle = ranobeHubText(document, ".reader-chapter-header h1");
+        if(chapterTitle == "") {
+            return buildNovelChapter({"html": chapterHtml});
+        }
+        return buildNovelChapter({"html": chapterHtml, "title": chapterTitle});
     }
-    return ranobeHubGalleryItems(catalog["items"]);
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "Referer": ranobeHubBaseUrl() + "/"
+        };
+    }
 }
 
 function ranobeHubCatalogQuery(filters, feed) {
@@ -232,46 +308,6 @@ function ranobeHubTexts(document, selector) {
     return texts;
 }
 
-function getConcrete(uid, data) {
-    body = ranobeHubRequest(ranobeHubBaseUrl() + "/ranobe/" + uid, {}, "text/html,application/xhtml+xml", "ranobehub title");
-    document = createHTMLParser(body);
-    shownTitle = ranobeHubText(document, ".book-copy h1");
-    if(shownTitle == "") {
-        throw "RanobeHub returned an unexpected page (ranobehub title)";
-    }
-    alternativeTitles = [];
-    originalTitle = ranobeHubText(document, ".book-original-title");
-    if(originalTitle != "") {
-        alternativeTitles.push(originalTitle);
-    }
-    yearText = ranobeHubText(document, ".book-kicker-year");
-    year = null;
-    if(yearText != "") {
-        year = parseInt(yearText);
-    }
-    chapters = ranobeHubChapters(uid);
-    groups = [];
-    if(chapters.length > 0) {
-        groups.push(buildChapterGroups({
-            "title": "Главы",
-            "elements": chapters
-        }));
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": shownTitle,
-        "cover": ranobeHubCover(document),
-        "description": ranobeHubDescription(document),
-        "tags": ranobeHubTexts(document, ".book-hero-taxonomy nav a"),
-        "status": ranobeHubStatus(ranobeHubText(document, ".book-kicker-status")),
-        "alternativeTitles": alternativeTitles,
-        "authors": ranobeHubTexts(document, ".book-author-byline a.book-credit-chip strong"),
-        "year": year,
-        "url": ranobeHubBaseUrl() + "/ranobe/" + uid,
-        "groups": groups
-    });
-}
-
 function ranobeHubChapters(bookId) {
     chapters = [];
     nextOffset = 0;
@@ -337,38 +373,4 @@ function ranobeHubInnerHtml(element) {
         return "";
     }
     return markup.substring(start, end);
-}
-
-function getChapterText(uid, data) {
-    uidParts = uid.split("/");
-    chapterId = uidParts[1];
-    body = ranobeHubRequest(ranobeHubBaseUrl() + "/ranobe/" + uidParts[0] + "/chapter/" + chapterId, {}, "text/html,application/xhtml+xml", "ranobehub chapter");
-    document = createHTMLParser(body);
-    content = document.querySelector("#reader-content-" + chapterId);
-    if(content == null) {
-        if(body.contains("content-access")) {
-            throwSourceError("loginRequired", "RanobeHub sells early access to this chapter");
-        }
-        throw "RanobeHub returned an unexpected page (ranobehub chapter)";
-    }
-    segments = content.querySelectorAll(".reader-content-segment");
-    parts = [];
-    for(s = 0; s < segments.length; s = s + 1) {
-        parts.push(ranobeHubInnerHtml(segments[s]));
-    }
-    chapterHtml = parts.join("").replaceAll('src="/', 'src="' + ranobeHubBaseUrl() + '/');
-    if(chapterHtml.trim() == "") {
-        throw "the chapter has no text (ranobehub chapter)";
-    }
-    chapterTitle = ranobeHubText(document, ".reader-chapter-header h1");
-    if(chapterTitle == "") {
-        return buildNovelChapter({"html": chapterHtml});
-    }
-    return buildNovelChapter({"html": chapterHtml, "title": chapterTitle});
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "Referer": ranobeHubBaseUrl() + "/"
-    };
 }
