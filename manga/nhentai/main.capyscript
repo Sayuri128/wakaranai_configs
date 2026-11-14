@@ -33,115 +33,112 @@ function handleMangaItem(manga) {
     });
 }
 
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters) {
+        result = httpGet({
+            "url": "https://nhentai.net/api/v2/galleries?page=" + parseString(page) + "&limit=25",
+            "params": {},
+            "paths": {},
+            "headers": {},
+            "throughWeb": false
+        });
 
-function getGallery(page, query, filters) {
-    result = httpGet({
-        "url": "https://nhentai.net/api/v2/galleries?page=" + parseString(page) + "&limit=25",
-        "params": {},
-        "paths": {},
-        "headers": {},
-        "throughWeb": false
-    });
+        decoded = jsonDecode(result["body"]);
+        data = decoded["result"];
 
-    decoded = jsonDecode(result["body"]);
-    data = decoded["result"];
+        mangas = [];
 
-    mangas = [];
-
-    for(i = 0; i < data.length; i = i + 1) {
-        mangas.push(handleMangaItem( {"manga": data[i]} ));
-    }
-
-    return mangas;
-}
-
-function getConcrete(uid) {
-    result = httpGet({
-        "url": "https://nhentai.net/api/v2/galleries/" + uid,
-        "params": {},
-        "paths": {},
-        "headers": {},
-        "throughWeb": false
-    });
-
-    decoded = jsonDecode(result["body"]);
-
-    title = decoded["title"]["english"];
-    if (title == null) {
-        title = decoded["title"]["japanese"];
-    }
-    if (title == null) {
-        title = decoded["title"]["pretty"];
-    }
-    if (title == null) {
-        title = "";
-    }
-
-    cover = "https://t1.nhentai.net/" + decoded["cover"]["path"];
-
-    tags = [];
-    artists = [];
-    rawTags = decoded["tags"];
-    for(i = 0; i < rawTags.length; i = i + 1) {
-        tags.push(rawTags[i]["name"]);
-        if (rawTags[i]["type"] == "artist") {
-            artists.push(rawTags[i]["name"]);
+        for(i = 0; i < data.length; i = i + 1) {
+            mangas.push(handleMangaItem( {"manga": data[i]} ));
         }
+
+        return mangas;
     }
 
-    description = "Pages: " + parseString(decoded["num_pages"]) + "\n";
-    description = description + "Favorites: " + parseString(decoded["num_favorites"]);
+    override function getConcrete(uid) {
+        result = httpGet({
+            "url": "https://nhentai.net/api/v2/galleries/" + uid,
+            "params": {},
+            "paths": {},
+            "headers": {},
+            "throughWeb": false
+        });
 
-    chapters = [];
-    chapters.push(buildChapter({"uid": uid, "title": "Chapter 1", "timestamp": "", "data": {}}));
+        decoded = jsonDecode(result["body"]);
 
-    return buildConcrete({
-        "uid": uid,
-        "title": title,
-        "description": description,
-        "cover": cover,
-        "tags": tags,
-        "status": null,
-        "alternativeTitles": [],
-        "artists": artists,
-        "url": "https://nhentai.net/g/" + uid + "/",
-        "groups": [
-            buildChapterGroups({
-                "title": "Default",
-                "elements": chapters,
-            })
-        ]
-    });
-}
+        title = decoded["title"]["english"];
+        if (title == null) {
+            title = decoded["title"]["japanese"];
+        }
+        if (title == null) {
+            title = decoded["title"]["pretty"];
+        }
+        if (title == null) {
+            title = "";
+        }
 
-function getPages(uid) {
-    result = httpGet({
-        "url": "https://nhentai.net/api/v2/galleries/" + uid,
-        "params": {},
-        "paths": {},
-        "headers": {},
-        "throughWeb": false
-    });
+        cover = "https://t1.nhentai.net/" + decoded["cover"]["path"];
 
-    decoded = jsonDecode(result["body"]);
-    pages = decoded["pages"];
+        tags = [];
+        artists = [];
+        rawTags = decoded["tags"];
+        for(i = 0; i < rawTags.length; i = i + 1) {
+            tags.push(rawTags[i]["name"]);
+            if (rawTags[i]["type"] == "artist") {
+                artists.push(rawTags[i]["name"]);
+            }
+        }
 
-    value = [];
+        description = "Pages: " + parseString(decoded["num_pages"]) + "\n";
+        description = description + "Favorites: " + parseString(decoded["num_favorites"]);
 
-    for(i = 0; i < pages.length; i = i + 1) {
-        value.push("https://i1.nhentai.net/" + pages[i]["path"]);
+        chapters = [];
+        chapters.push(buildChapter({"uid": uid, "title": "Chapter 1", "timestamp": "", "data": {}}));
+
+        return buildConcrete({
+            "uid": uid,
+            "title": title,
+            "description": description,
+            "cover": cover,
+            "tags": tags,
+            "status": null,
+            "alternativeTitles": [],
+            "artists": artists,
+            "url": "https://nhentai.net/g/" + uid + "/",
+            "groups": [
+                buildChapterGroups({
+                    "title": "Default",
+                    "elements": chapters,
+                })
+            ]
+        });
     }
 
-    return buildPages({"uid": uid, "value": value});
-}
+    override function getPages(uid) {
+        result = httpGet({
+            "url": "https://nhentai.net/api/v2/galleries/" + uid,
+            "params": {},
+            "paths": {},
+            "headers": {},
+            "throughWeb": false
+        });
 
-function getImageHeaders(uid) {
-    return {};
-}
+        decoded = jsonDecode(result["body"]);
+        pages = decoded["pages"];
 
-function passProtector(body, headers, cookies) {
-    headers["Accept"] = "*/*";
-    headers["Connection"] = "keep-alive";
+        value = [];
 
-    useHeaders({"headers": headers});
+        for(i = 0; i < pages.length; i = i + 1) {
+            value.push("https://i1.nhentai.net/" + pages[i]["path"]);
+        }
+
+        return buildPages({"uid": uid, "value": value});
+    }
+
+    override function passProtector(body, headers, cookies) {
+        headers["Accept"] = "*/*";
+        headers["Connection"] = "keep-alive";
+
+        useHeaders({"headers": headers});
+    }
 }
