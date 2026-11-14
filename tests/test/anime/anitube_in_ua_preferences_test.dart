@@ -84,8 +84,8 @@ void main() {
   });
 
   group('config', () {
-    test('declares api 2 preferences and a request rate limit', () {
-      expect(config.apiVersion, 2);
+    test('declares api 3 preferences and a request rate limit', () {
+      expect(config.apiVersion, 3);
       expect(config.preferences.map((preference) => preference.key), [
         'preferredPlayer',
         'preferredDubs',

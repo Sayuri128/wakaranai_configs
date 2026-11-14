@@ -90,163 +90,194 @@ function fetchDesktopPage(desktopUrl, desktopParams) {
     });
 }
 
-function getGallery(page, query, filters, feed) {
+class Extension extends AnimeSource {
+    override function getGallery(page, query, filters, feed) {
+        result = null;
 
-    result = null;
-
-    if(query == "") {
-        result = httpGet({
-            "url": "https://anitube.in.ua/anime/page/" + parseString(page),
-            "params": {},
-            "paths": {},
-            "throughWeb": false,
-            "headers": {}
-        });
-    } else {
-        searchParams = {
-            "do": "search",
-            "subaction": "search",
-            "search_start": parseString(page),
-            "full_search": "0",
-            "story": query
-        };
-        result = fetchDesktopPage("https://anitube.in.ua/index.php", searchParams);
-    }
-
-    if (checkPageStatus(result, "gallery page " + parseString(page), false) == false) {
-        return [];
-    }
-
-    document = createHTMLParser(result["body"]);
-
-    stories = document.querySelectorAll("#dle-content > .story");
-
-    items = [];
-
-    for(i = 0; i < stories.length; i = i + 1) {
-        story = stories[i];
-
-        storyC = story.getElementsByClassName("story_c");
-        if(storyC.length == 0) {
-            continue;
+        if(query == "") {
+            result = httpGet({
+                "url": "https://anitube.in.ua/anime/page/" + parseString(page),
+                "params": {},
+                "paths": {},
+                "throughWeb": false,
+                "headers": {}
+            });
+        } else {
+            searchParams = {
+                "do": "search",
+                "subaction": "search",
+                "search_start": parseString(page),
+                "full_search": "0",
+                "story": query
+            };
+            result = fetchDesktopPage("https://anitube.in.ua/index.php", searchParams);
         }
-        h2Els = storyC[0].getElementsByTagName("h2");
-        if(h2Els.length == 0) {
-            continue;
-        }
-        aEls = h2Els[0].getElementsByTagName("a");
-        if(aEls.length == 0) {
-            continue;
-        }
-        aTitle = aEls[0];
-        title = aTitle.text;
-        uid = aTitle.attributes["href"].split("/").last;
 
-        cover = "";
-        postEls = story.getElementsByClassName("story_post");
-        if(postEls.length > 0) {
-            imgEls = postEls[0].getElementsByTagName("img");
-            if(imgEls.length > 0) {
-                cover = "https://anitube.in.ua" + imgEls[0].attributes["data-src"];
+        if (checkPageStatus(result, "gallery page " + parseString(page), false) == false) {
+            return [];
+        }
+
+        document = createHTMLParser(result["body"]);
+
+        stories = document.querySelectorAll("#dle-content > .story");
+
+        items = [];
+
+        for(i = 0; i < stories.length; i = i + 1) {
+            story = stories[i];
+
+            storyC = story.getElementsByClassName("story_c");
+            if(storyC.length == 0) {
+                continue;
             }
-        }
+            h2Els = storyC[0].getElementsByTagName("h2");
+            if(h2Els.length == 0) {
+                continue;
+            }
+            aEls = h2Els[0].getElementsByTagName("a");
+            if(aEls.length == 0) {
+                continue;
+            }
+            aTitle = aEls[0];
+            title = aTitle.text;
+            uid = aTitle.attributes["href"].split("/").last;
 
-        items.push(buildGallery({
-            "title": title,
-            "uid": uid,
-            "cover": cover,
-            "data": {
+            cover = "";
+            postEls = story.getElementsByClassName("story_post");
+            if(postEls.length > 0) {
+                imgEls = postEls[0].getElementsByTagName("img");
+                if(imgEls.length > 0) {
+                    cover = "https://anitube.in.ua" + imgEls[0].attributes["data-src"];
+                }
+            }
+
+            items.push(buildGallery({
+                "title": title,
+                "uid": uid,
                 "cover": cover,
-                "title": title
-            },
-            "status": statusReleased()
-        }));
+                "data": {
+                    "cover": cover,
+                    "title": title
+                },
+                "status": statusReleased()
+            }));
 
-    }
-
-    return items;
-
-}
-
-function getConcrete(uid, data) {
-    pageUrl = "https://anitube.in.ua/" + uid;
-    result = fetchDesktopPage(pageUrl, {});
-    checkPageStatus(result, uid, true);
-    pageBody = result["body"];
-    document = createHTMLParser(pageBody);
-    if (document.querySelector(".story_c") == null) {
-        throwSourceError("sourceDown", "anitube.in.ua returned a page without title details (" + uid + ")");
-    }
-
-    infoElement = document.querySelector(".story_c > .rcol > .story_c_r");
-    infoHtml = "";
-    if (infoElement != null) {
-        infoHtml = infoElement.outerHtml;
-    }
-
-    storyDescription = "";
-    storyElement = document.querySelector(".story_c_text .my-text");
-    if (storyElement != null) {
-        storyDescription = storyElement.text.trim();
-    }
-    if (storyDescription == "" && infoElement != null) {
-        storyDescription = infoElement.text;
-    }
-
-    videosData = executeJsScript({"code": episodeGroupsScript()});
-    if (videosData == null || videosData.isEmpty) {
-        videosData = executeJsScript({"code": episodeGroupsScript()});
-    }
-    if (videosData == null) {
-        videosData = [];
-    }
-
-    orderedGroups = orderEpisodeGroups(videosData, readGroupPreferences());
-
-    videoGroups = [];
-    for (i = 0; i < orderedGroups.length; i = i + 1) {
-        episodeGroup = orderedGroups[i];
-        groupVideos = [];
-        groupEpisodes = episodeGroup["videos"];
-        if (groupEpisodes == null) {
-            continue;
         }
-        for (j = 0; j < groupEpisodes.length; j = j + 1) {
-            video = groupEpisodes[j];
-            groupVideos.push(buildAnimeVideo({
-                "uid": video["src"],
-                "src": video["src"],
-                "title": video["title"],
-                "timestamp": null,
-                "type": typeIframe(),
-                "data": video,
-                "number": video["number"],
-                "season": video["season"]
+
+        return items;
+    }
+
+    override function getConcrete(uid, data) {
+        pageUrl = "https://anitube.in.ua/" + uid;
+        result = fetchDesktopPage(pageUrl, {});
+        checkPageStatus(result, uid, true);
+        pageBody = result["body"];
+        document = createHTMLParser(pageBody);
+        if (document.querySelector(".story_c") == null) {
+            throwSourceError("sourceDown", "anitube.in.ua returned a page without title details (" + uid + ")");
+        }
+
+        infoElement = document.querySelector(".story_c > .rcol > .story_c_r");
+        infoHtml = "";
+        if (infoElement != null) {
+            infoHtml = infoElement.outerHtml;
+        }
+
+        storyDescription = "";
+        storyElement = document.querySelector(".story_c_text .my-text");
+        if (storyElement != null) {
+            storyDescription = storyElement.text.trim();
+        }
+        if (storyDescription == "" && infoElement != null) {
+            storyDescription = infoElement.text;
+        }
+
+        videosData = executeJsScript({"code": episodeGroupsScript()});
+        if (videosData == null || videosData.isEmpty) {
+            videosData = executeJsScript({"code": episodeGroupsScript()});
+        }
+        if (videosData == null) {
+            videosData = [];
+        }
+
+        orderedGroups = orderEpisodeGroups(videosData, readGroupPreferences());
+
+        videoGroups = [];
+        for (i = 0; i < orderedGroups.length; i = i + 1) {
+            episodeGroup = orderedGroups[i];
+            groupVideos = [];
+            groupEpisodes = episodeGroup["videos"];
+            if (groupEpisodes == null) {
+                continue;
+            }
+            for (j = 0; j < groupEpisodes.length; j = j + 1) {
+                video = groupEpisodes[j];
+                groupVideos.push(buildAnimeVideo({
+                    "uid": video["src"],
+                    "src": video["src"],
+                    "title": video["title"],
+                    "timestamp": null,
+                    "type": typeIframe(),
+                    "data": video,
+                    "number": video["number"],
+                    "season": video["season"]
+                }));
+            }
+            if (groupVideos.isEmpty) {
+                continue;
+            }
+            videoGroups.push(buildAnimeVideoGroup({
+                     "title": episodeGroup["title"],
+                     "videos": groupVideos
             }));
         }
-        if (groupVideos.isEmpty) {
-            continue;
-        }
-        videoGroups.push(buildAnimeVideoGroup({
-                 "title": episodeGroup["title"],
-                 "videos": groupVideos
-        }));
+
+        return buildConcrete({
+            "uid": uid,
+            "cover": data["cover"],
+            "title": data["title"],
+            "alternativeTitles": readAlternativeTitles(document, data["title"]),
+            "status": readTitleStatus(infoHtml),
+            "groups": videoGroups,
+            "tags": readGenreTags(infoElement),
+            "description": storyDescription,
+            "authors": splitNames(readInfoField(infoHtml, "Режисер:")),
+            "year": readInfoField(infoHtml, "Рік виходу аніме:"),
+            "rating": readSiteRating(pageBody),
+            "url": pageUrl
+        });
     }
 
-    return buildConcrete({
-        "uid": uid,
-        "cover": data["cover"],
-        "title": data["title"],
-        "alternativeTitles": readAlternativeTitles(document, data["title"]),
-        "status": readTitleStatus(infoHtml),
-        "groups": videoGroups,
-        "tags": readGenreTags(infoElement),
-        "description": storyDescription,
-        "authors": splitNames(readInfoField(infoHtml, "Режисер:")),
-        "year": readInfoField(infoHtml, "Рік виходу аніме:"),
-        "rating": readSiteRating(pageBody),
-        "url": pageUrl
-    });
+    function getVideoSources(uid, src, data) {
+        sources = [];
+        try {
+            embedUrl = normalizeEmbedUrl(src);
+            host = embedHost(embedUrl);
+            if (host == "") {
+                sources = [];
+            } else if (host.contains("fenixplay.")) {
+                sources = resolveFenixSources(embedUrl);
+            } else if (host.contains("mp4upload.")) {
+                sources = resolveMp4UploadSources(embedUrl);
+            } else if (host.contains("moonanime.")) {
+                sources = resolveMoonanimeSources(embedUrl);
+            } else if (isUnsupportedEmbedHost(host)) {
+                sources = [];
+            } else {
+                sources = resolvePlayerjsSources(embedUrl);
+            }
+        } catch (e) {
+            sources = [];
+        }
+        if (sources == null) {
+            sources = [];
+        }
+        return labelSourcesWithDub(sources, data);
+    }
+
+    override function passProtector(body, headers, cookies) {
+        useHeaders({"headers": headers});
+    }
 }
 
 function readGroupPreferences() {
@@ -812,33 +843,6 @@ function episodeGroupsScript() {
             await pause(150);
         }
     `;
-}
-
-function getVideoSources(uid, src, data) {
-    sources = [];
-    try {
-        embedUrl = normalizeEmbedUrl(src);
-        host = embedHost(embedUrl);
-        if (host == "") {
-            sources = [];
-        } else if (host.contains("fenixplay.")) {
-            sources = resolveFenixSources(embedUrl);
-        } else if (host.contains("mp4upload.")) {
-            sources = resolveMp4UploadSources(embedUrl);
-        } else if (host.contains("moonanime.")) {
-            sources = resolveMoonanimeSources(embedUrl);
-        } else if (isUnsupportedEmbedHost(host)) {
-            sources = [];
-        } else {
-            sources = resolvePlayerjsSources(embedUrl);
-        }
-    } catch (e) {
-        sources = [];
-    }
-    if (sources == null) {
-        sources = [];
-    }
-    return labelSourcesWithDub(sources, data);
 }
 
 function labelSourcesWithDub(unlabeledSources, episodeData) {
@@ -1504,16 +1508,4 @@ function resolveMoonanimeSources(moonPageUrl) {
         });
     }
     return moonSources;
-}
-
-function getImageHeaders(uid) {
-    return {};
-}
-
-function passProtector(body, headers, cookies) {
-    useHeaders({"headers": headers});
-}
-
-function passWebBrowserInterceptorController(controller) {
-    registerInterceptorController(controller);
 }
