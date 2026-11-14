@@ -80,43 +80,178 @@ function mangaBuffSlug(href) {
     return href.substring(markerAt + marker.length).split("?")[0].split("#")[0];
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    trimmedQuery = "";
-    if(query != null) {
-        trimmedQuery = parseString(query).trim();
-    }
-    if(trimmedQuery != "") {
-        if(page > 1) {
-            return [];
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        trimmedQuery = "";
+        if(query != null) {
+            trimmedQuery = parseString(query).trim();
         }
-        return mangaBuffCards(mangaBuffCheck(mangaBuffGet("/search", {"q": trimmedQuery}, "mangabuff search"), "mangabuff search"));
-    }
-    catalogParams = {"sort": "real_views"};
-    if(feed != null && feed != "") {
-        catalogParams["sort"] = feed;
-    }
-    if(page > 1) {
-        catalogParams["page"] = parseString(page);
-    }
-    if(filters != null) {
-        for(i = 0; i < filters.length; i = i + 1) {
-            filterInfo = filters[i]["filter"];
-            selectedGroups = filters[i]["selected"];
-            if(filterInfo == null || selectedGroups == null) {
-                continue;
+        if(trimmedQuery != "") {
+            if(page > 1) {
+                return [];
             }
-            chosenValues = [];
-            for(g = 0; g < selectedGroups.length; g = g + 1) {
-                for(v = 0; v < selectedGroups[g].length; v = v + 1) {
-                    chosenValues.push(parseString(selectedGroups[g][v]));
+            return mangaBuffCards(mangaBuffCheck(mangaBuffGet("/search", {"q": trimmedQuery}, "mangabuff search"), "mangabuff search"));
+        }
+        catalogParams = {"sort": "real_views"};
+        if(feed != null && feed != "") {
+            catalogParams["sort"] = feed;
+        }
+        if(page > 1) {
+            catalogParams["page"] = parseString(page);
+        }
+        if(filters != null) {
+            for(i = 0; i < filters.length; i = i + 1) {
+                filterInfo = filters[i]["filter"];
+                selectedGroups = filters[i]["selected"];
+                if(filterInfo == null || selectedGroups == null) {
+                    continue;
+                }
+                chosenValues = [];
+                for(g = 0; g < selectedGroups.length; g = g + 1) {
+                    for(v = 0; v < selectedGroups[g].length; v = v + 1) {
+                        chosenValues.push(parseString(selectedGroups[g][v]));
+                    }
+                }
+                if(chosenValues.length > 0) {
+                    catalogParams[filterInfo["param"]] = chosenValues;
                 }
             }
-            if(chosenValues.length > 0) {
-                catalogParams[filterInfo["param"]] = chosenValues;
+        }
+        return mangaBuffCards(mangaBuffCheck(mangaBuffGet("/manga", catalogParams, "mangabuff catalog"), "mangabuff catalog"));
+    }
+
+    override function getConcrete(uid, data) {
+        response = mangaBuffGet("/manga/" + uid, {}, "mangabuff title");
+        body = mangaBuffCheck(response, "mangabuff title");
+        document = createHTMLParser(body);
+        heading = document.querySelector("h1.manga-mobile__name");
+        if(heading == null) {
+            heading = document.querySelector("h1");
+        }
+        if(heading == null) {
+            throw "MangaBuff returned an unexpected page (mangabuff title)";
+        }
+        coverUrl = "";
+        coverImage = document.querySelector("img.manga-mobile__image");
+        if(coverImage == null) {
+            coverImage = document.querySelector(".manga__poster img");
+        }
+        if(coverImage != null) {
+            coverUrl = mangaBuffAbsolute(mangaBuffAttribute(coverImage, "src"));
+        }
+        alternativeTitles = [];
+        alternativeMetas = document.querySelectorAll("meta[itemprop='alternateName']");
+        for(a = 0; a < alternativeMetas.length; a = a + 1) {
+            alternativeName = mangaBuffAttribute(alternativeMetas[a], "content").trim();
+            if(alternativeName != "" && alternativeTitles.contains(alternativeName) == false) {
+                alternativeTitles.push(alternativeName);
             }
         }
+        description = "";
+        descriptionElement = document.querySelector(".manga__description");
+        if(descriptionElement != null) {
+            description = descriptionElement.text.trim();
+        }
+        statusValue = statusUndefined();
+        year = null;
+        middleLinks = document.querySelectorAll("a.manga__middle-link");
+        tags = [];
+        for(m = 0; m < middleLinks.length; m = m + 1) {
+            linkHref = mangaBuffAttribute(middleLinks[m], "href");
+            linkText = middleLinks[m].text.trim();
+            if(linkHref.contains("status_id")) {
+                statusValue = mangaBuffStatus(linkText);
+                continue;
+            }
+            if(linkHref.contains("/types/") && linkText.length == 4) {
+                year = parseInt(linkText);
+                continue;
+            }
+            if(linkHref.contains("/types/") && tags.contains(linkText) == false) {
+                tags.push(linkText);
+            }
+        }
+        genreTags = mangaBuffTexts(document, ".tags .tags__item");
+        for(t = 0; t < genreTags.length; t = t + 1) {
+            if(tags.contains(genreTags[t]) == false) {
+                tags.push(genreTags[t]);
+            }
+        }
+        authors = [];
+        authorLinks = document.querySelectorAll("#manga-details-author a");
+        for(a = 0; a < authorLinks.length; a = a + 1) {
+            authorName = mangaBuffAttribute(authorLinks[a], "title").trim();
+            if(authorName != "" && authors.contains(authorName) == false) {
+                authors.push(authorName);
+            }
+        }
+        artists = [];
+        artistLinks = document.querySelectorAll("#manga-details-artist a");
+        for(a = 0; a < artistLinks.length; a = a + 1) {
+            artistName = mangaBuffAttribute(artistLinks[a], "title").trim();
+            if(artistName != "" && artists.contains(artistName) == false) {
+                artists.push(artistName);
+            }
+        }
+        chapterItems = document.querySelectorAll(".chapters__list a.chapters__item");
+        chapters = [];
+        seenChapters = [];
+        mangaBuffAddChapters(chapters, seenChapters, chapterItems);
+        if(document.querySelector(".load-chapters-trigger") != null) {
+            mangaBuffAddChapters(chapters, seenChapters, mangaBuffMoreChapters(document, response, uid));
+        }
+        groups = [];
+        if(chapters.length > 0) {
+            groups.push(buildChapterGroups({
+                "title": "Главы",
+                "elements": chapters
+            }));
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": heading.text.trim(),
+            "cover": coverUrl,
+            "description": description,
+            "tags": tags,
+            "status": statusValue,
+            "alternativeTitles": alternativeTitles,
+            "authors": authors,
+            "artists": artists,
+            "year": year,
+            "url": mangaBuffBaseUrl() + "/manga/" + uid,
+            "groups": groups
+        });
     }
-    return mangaBuffCards(mangaBuffCheck(mangaBuffGet("/manga", catalogParams, "mangabuff catalog"), "mangabuff catalog"));
+
+    override function getPages(uid, data) {
+        body = mangaBuffCheck(mangaBuffGet("/manga/" + uid, {}, "mangabuff chapter"), "mangabuff chapter");
+        document = createHTMLParser(body);
+        images = document.querySelectorAll(".reader__item img");
+        pageLinks = [];
+        for(i = 0; i < images.length; i = i + 1) {
+            imageUrl = mangaBuffAttribute(images[i], "data-src");
+            if(imageUrl == "") {
+                imageUrl = mangaBuffAttribute(images[i], "src");
+            }
+            if(imageUrl != "" && imageUrl.startsWith("data:") == false) {
+                pageLinks.push(mangaBuffAbsolute(imageUrl));
+            }
+        }
+        if(pageLinks.isEmpty) {
+            throwSourceError("notFound", "MangaBuff shows no pages for this chapter");
+        }
+        return buildPages({
+            "uid": uid,
+            "value": pageLinks
+        });
+    }
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "User-Agent": mangaBuffUserAgent(),
+            "Referer": mangaBuffBaseUrl() + "/"
+        };
+    }
 }
 
 function mangaBuffCards(body) {
@@ -204,109 +339,6 @@ function mangaBuffCookieHeader(responseHeaders) {
     return pairs.join("; ");
 }
 
-function getConcrete(uid, data) {
-    response = mangaBuffGet("/manga/" + uid, {}, "mangabuff title");
-    body = mangaBuffCheck(response, "mangabuff title");
-    document = createHTMLParser(body);
-    heading = document.querySelector("h1.manga-mobile__name");
-    if(heading == null) {
-        heading = document.querySelector("h1");
-    }
-    if(heading == null) {
-        throw "MangaBuff returned an unexpected page (mangabuff title)";
-    }
-    coverUrl = "";
-    coverImage = document.querySelector("img.manga-mobile__image");
-    if(coverImage == null) {
-        coverImage = document.querySelector(".manga__poster img");
-    }
-    if(coverImage != null) {
-        coverUrl = mangaBuffAbsolute(mangaBuffAttribute(coverImage, "src"));
-    }
-    alternativeTitles = [];
-    alternativeMetas = document.querySelectorAll("meta[itemprop='alternateName']");
-    for(a = 0; a < alternativeMetas.length; a = a + 1) {
-        alternativeName = mangaBuffAttribute(alternativeMetas[a], "content").trim();
-        if(alternativeName != "" && alternativeTitles.contains(alternativeName) == false) {
-            alternativeTitles.push(alternativeName);
-        }
-    }
-    description = "";
-    descriptionElement = document.querySelector(".manga__description");
-    if(descriptionElement != null) {
-        description = descriptionElement.text.trim();
-    }
-    statusValue = statusUndefined();
-    year = null;
-    middleLinks = document.querySelectorAll("a.manga__middle-link");
-    tags = [];
-    for(m = 0; m < middleLinks.length; m = m + 1) {
-        linkHref = mangaBuffAttribute(middleLinks[m], "href");
-        linkText = middleLinks[m].text.trim();
-        if(linkHref.contains("status_id")) {
-            statusValue = mangaBuffStatus(linkText);
-            continue;
-        }
-        if(linkHref.contains("/types/") && linkText.length == 4) {
-            year = parseInt(linkText);
-            continue;
-        }
-        if(linkHref.contains("/types/") && tags.contains(linkText) == false) {
-            tags.push(linkText);
-        }
-    }
-    genreTags = mangaBuffTexts(document, ".tags .tags__item");
-    for(t = 0; t < genreTags.length; t = t + 1) {
-        if(tags.contains(genreTags[t]) == false) {
-            tags.push(genreTags[t]);
-        }
-    }
-    authors = [];
-    authorLinks = document.querySelectorAll("#manga-details-author a");
-    for(a = 0; a < authorLinks.length; a = a + 1) {
-        authorName = mangaBuffAttribute(authorLinks[a], "title").trim();
-        if(authorName != "" && authors.contains(authorName) == false) {
-            authors.push(authorName);
-        }
-    }
-    artists = [];
-    artistLinks = document.querySelectorAll("#manga-details-artist a");
-    for(a = 0; a < artistLinks.length; a = a + 1) {
-        artistName = mangaBuffAttribute(artistLinks[a], "title").trim();
-        if(artistName != "" && artists.contains(artistName) == false) {
-            artists.push(artistName);
-        }
-    }
-    chapterItems = document.querySelectorAll(".chapters__list a.chapters__item");
-    chapters = [];
-    seenChapters = [];
-    mangaBuffAddChapters(chapters, seenChapters, chapterItems);
-    if(document.querySelector(".load-chapters-trigger") != null) {
-        mangaBuffAddChapters(chapters, seenChapters, mangaBuffMoreChapters(document, response, uid));
-    }
-    groups = [];
-    if(chapters.length > 0) {
-        groups.push(buildChapterGroups({
-            "title": "Главы",
-            "elements": chapters
-        }));
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": heading.text.trim(),
-        "cover": coverUrl,
-        "description": description,
-        "tags": tags,
-        "status": statusValue,
-        "alternativeTitles": alternativeTitles,
-        "authors": authors,
-        "artists": artists,
-        "year": year,
-        "url": mangaBuffBaseUrl() + "/manga/" + uid,
-        "groups": groups
-    });
-}
-
 function mangaBuffMoreChapters(document, titleResponse, uid) {
     mangaElement = document.querySelector(".manga[data-id]");
     tokenMeta = document.querySelector("meta[name='csrf-token']");
@@ -375,34 +407,4 @@ function mangaBuffAddChapters(chapters, seenChapters, chapterItems) {
             "volume": volumeText
         }));
     }
-}
-
-function getPages(uid, data) {
-    body = mangaBuffCheck(mangaBuffGet("/manga/" + uid, {}, "mangabuff chapter"), "mangabuff chapter");
-    document = createHTMLParser(body);
-    images = document.querySelectorAll(".reader__item img");
-    pageLinks = [];
-    for(i = 0; i < images.length; i = i + 1) {
-        imageUrl = mangaBuffAttribute(images[i], "data-src");
-        if(imageUrl == "") {
-            imageUrl = mangaBuffAttribute(images[i], "src");
-        }
-        if(imageUrl != "" && imageUrl.startsWith("data:") == false) {
-            pageLinks.push(mangaBuffAbsolute(imageUrl));
-        }
-    }
-    if(pageLinks.isEmpty) {
-        throwSourceError("notFound", "MangaBuff shows no pages for this chapter");
-    }
-    return buildPages({
-        "uid": uid,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "User-Agent": mangaBuffUserAgent(),
-        "Referer": mangaBuffBaseUrl() + "/"
-    };
 }
