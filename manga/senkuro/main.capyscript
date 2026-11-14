@@ -198,25 +198,136 @@ function senkuroCatalogPage(baseVariables, page) {
     return connection;
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    baseVariables = senkuroFilterVariables(filters, feed, query);
-    connection = senkuroCatalogPage(baseVariables, page);
-    if(connection == null) {
-        return [];
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        baseVariables = senkuroFilterVariables(filters, feed, query);
+        connection = senkuroCatalogPage(baseVariables, page);
+        if(connection == null) {
+            return [];
+        }
+        items = [];
+        edges = connection["edges"];
+        for(e = 0; e < edges.length; e = e + 1) {
+            manga = edges[e]["node"];
+            items.push(buildGallery({
+                "uid": manga["slug"],
+                "title": senkuroTitle(manga),
+                "cover": senkuroCover(manga),
+                "data": {},
+                "status": senkuroStatus(manga["status"])
+            }));
+        }
+        return items;
     }
-    items = [];
-    edges = connection["edges"];
-    for(e = 0; e < edges.length; e = e + 1) {
-        manga = edges[e]["node"];
-        items.push(buildGallery({
-            "uid": manga["slug"],
-            "title": senkuroTitle(manga),
+
+    override function getConcrete(uid, data) {
+        manga = senkuroQuery(senkuroTitleQuery(), {"slug": uid}, "senkuro title")["manga"];
+        if(manga == null) {
+            throwSourceError("notFound", "Senkuro has no such title");
+        }
+        shownTitle = senkuroTitle(manga);
+        alternativeTitles = [];
+        nameSources = [manga["titles"], manga["alternativeNames"]];
+        for(s = 0; s < nameSources.length; s = s + 1) {
+            if(nameSources[s] == null) {
+                continue;
+            }
+            for(n = 0; n < nameSources[s].length; n = n + 1) {
+                altName = nameSources[s][n]["content"];
+                if(altName != null && altName != shownTitle && alternativeTitles.contains(altName) == false) {
+                    alternativeTitles.push(altName);
+                }
+            }
+        }
+        if(manga["originalName"] != null) {
+            originalName = manga["originalName"]["content"];
+            if(originalName != shownTitle && alternativeTitles.contains(originalName) == false) {
+                alternativeTitles.push(originalName);
+            }
+        }
+        tags = [];
+        if(manga["labels"] != null) {
+            for(l = 0; l < manga["labels"].length; l = l + 1) {
+                labelName = senkuroPick(manga["labels"][l]["titles"], "RU");
+                if(labelName == null) {
+                    labelName = manga["labels"][l]["slug"];
+                }
+                tags.push(labelName);
+            }
+        }
+        authors = [];
+        if(manga["mainStaff"] != null) {
+            for(m = 0; m < manga["mainStaff"].length; m = m + 1) {
+                person = manga["mainStaff"][m]["person"];
+                if(person != null && person["name"] != null && authors.contains(person["name"]) == false) {
+                    authors.push(person["name"]);
+                }
+            }
+        }
+        year = null;
+        if(manga["releasedOn"] != null) {
+            year = parseInt(parseString(manga["releasedOn"]).substring(0, 4));
+        }
+        groups = [];
+        branches = manga["branches"];
+        if(branches != null) {
+            for(b = 0; b < branches.length; b = b + 1) {
+                branchChapters = senkuroBranchChapters(branches[b]["id"]);
+                if(branchChapters.isEmpty) {
+                    continue;
+                }
+                groupTitle = "Главы";
+                if(branches.length > 1) {
+                    groupTitle = "Перевод " + parseString(b + 1) + " (" + parseString(branches[b]["lang"]) + ")";
+                }
+                groups.push(buildChapterGroups({
+                    "title": groupTitle,
+                    "elements": branchChapters
+                }));
+            }
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": shownTitle,
             "cover": senkuroCover(manga),
-            "data": {},
-            "status": senkuroStatus(manga["status"])
-        }));
+            "description": senkuroDescription(manga["localizations"]),
+            "tags": tags,
+            "status": senkuroStatus(manga["status"]),
+            "alternativeTitles": alternativeTitles,
+            "authors": authors,
+            "year": year,
+            "rating": manga["score"],
+            "url": senkuroSiteUrl() + "/manga/" + uid,
+            "groups": groups
+        });
     }
-    return items;
+
+    override function getPages(uid, data) {
+        chapter = senkuroQuery("query($slug: String!) { mangaChapter(slug: $slug) { pages { image { original { url } } } } }", {"slug": uid}, "senkuro chapter")["mangaChapter"];
+        if(chapter == null) {
+            throwSourceError("notFound", "Senkuro has no such chapter");
+        }
+        pages = chapter["pages"];
+        if(pages == null || pages.isEmpty) {
+            throwSourceError("regionBlocked", "Senkuro shows no pages for this chapter (it may be licensed in your region)");
+        }
+        pageLinks = [];
+        for(p = 0; p < pages.length; p = p + 1) {
+            if(pages[p]["image"] != null && pages[p]["image"]["original"] != null) {
+                pageLinks.push(pages[p]["image"]["original"]["url"]);
+            }
+        }
+        return buildPages({
+            "uid": uid,
+            "value": pageLinks
+        });
+    }
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "Referer": senkuroSiteUrl() + "/"
+        };
+    }
 }
 
 function senkuroNewline() {
@@ -276,88 +387,6 @@ function senkuroChaptersQuery() {
     return "query($branchId: ID!, $after: String) { mangaChapters(branchId: $branchId, first: 100, after: $after, orderBy: {field: NUMBER, direction: DESC}) { edges { node { slug number volume name createdAt } } pageInfo { hasNextPage endCursor } } }";
 }
 
-function getConcrete(uid, data) {
-    manga = senkuroQuery(senkuroTitleQuery(), {"slug": uid}, "senkuro title")["manga"];
-    if(manga == null) {
-        throwSourceError("notFound", "Senkuro has no such title");
-    }
-    shownTitle = senkuroTitle(manga);
-    alternativeTitles = [];
-    nameSources = [manga["titles"], manga["alternativeNames"]];
-    for(s = 0; s < nameSources.length; s = s + 1) {
-        if(nameSources[s] == null) {
-            continue;
-        }
-        for(n = 0; n < nameSources[s].length; n = n + 1) {
-            altName = nameSources[s][n]["content"];
-            if(altName != null && altName != shownTitle && alternativeTitles.contains(altName) == false) {
-                alternativeTitles.push(altName);
-            }
-        }
-    }
-    if(manga["originalName"] != null) {
-        originalName = manga["originalName"]["content"];
-        if(originalName != shownTitle && alternativeTitles.contains(originalName) == false) {
-            alternativeTitles.push(originalName);
-        }
-    }
-    tags = [];
-    if(manga["labels"] != null) {
-        for(l = 0; l < manga["labels"].length; l = l + 1) {
-            labelName = senkuroPick(manga["labels"][l]["titles"], "RU");
-            if(labelName == null) {
-                labelName = manga["labels"][l]["slug"];
-            }
-            tags.push(labelName);
-        }
-    }
-    authors = [];
-    if(manga["mainStaff"] != null) {
-        for(m = 0; m < manga["mainStaff"].length; m = m + 1) {
-            person = manga["mainStaff"][m]["person"];
-            if(person != null && person["name"] != null && authors.contains(person["name"]) == false) {
-                authors.push(person["name"]);
-            }
-        }
-    }
-    year = null;
-    if(manga["releasedOn"] != null) {
-        year = parseInt(parseString(manga["releasedOn"]).substring(0, 4));
-    }
-    groups = [];
-    branches = manga["branches"];
-    if(branches != null) {
-        for(b = 0; b < branches.length; b = b + 1) {
-            branchChapters = senkuroBranchChapters(branches[b]["id"]);
-            if(branchChapters.isEmpty) {
-                continue;
-            }
-            groupTitle = "Главы";
-            if(branches.length > 1) {
-                groupTitle = "Перевод " + parseString(b + 1) + " (" + parseString(branches[b]["lang"]) + ")";
-            }
-            groups.push(buildChapterGroups({
-                "title": groupTitle,
-                "elements": branchChapters
-            }));
-        }
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": shownTitle,
-        "cover": senkuroCover(manga),
-        "description": senkuroDescription(manga["localizations"]),
-        "tags": tags,
-        "status": senkuroStatus(manga["status"]),
-        "alternativeTitles": alternativeTitles,
-        "authors": authors,
-        "year": year,
-        "rating": manga["score"],
-        "url": senkuroSiteUrl() + "/manga/" + uid,
-        "groups": groups
-    });
-}
-
 function senkuroBranchChapters(branchId) {
     chapters = [];
     cursor = null;
@@ -406,31 +435,4 @@ function senkuroChapter(chapterInfo) {
         "number": chapterInfo["number"],
         "volume": volumeText
     });
-}
-
-function getPages(uid, data) {
-    chapter = senkuroQuery("query($slug: String!) { mangaChapter(slug: $slug) { pages { image { original { url } } } } }", {"slug": uid}, "senkuro chapter")["mangaChapter"];
-    if(chapter == null) {
-        throwSourceError("notFound", "Senkuro has no such chapter");
-    }
-    pages = chapter["pages"];
-    if(pages == null || pages.isEmpty) {
-        throwSourceError("regionBlocked", "Senkuro shows no pages for this chapter (it may be licensed in your region)");
-    }
-    pageLinks = [];
-    for(p = 0; p < pages.length; p = p + 1) {
-        if(pages[p]["image"] != null && pages[p]["image"]["original"] != null) {
-            pageLinks.push(pages[p]["image"]["original"]["url"]);
-        }
-    }
-    return buildPages({
-        "uid": uid,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "Referer": senkuroSiteUrl() + "/"
-    };
 }
