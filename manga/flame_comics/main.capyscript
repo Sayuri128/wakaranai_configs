@@ -234,38 +234,142 @@ function flameCatalog(feed) {
     return flameByPopularity(catalog);
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    selections = flameSelections(filters);
-    loweredQuery = "";
-    if(query != null) {
-        loweredQuery = parseString(query).trim().toLowerCase();
-    }
-    candidates = [];
-    if(feed == "latest" && loweredQuery == "" && flameHasSelections(selections) == false) {
-        if(page > 1) {
-            return [];
+class Extension extends MangaSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        selections = flameSelections(filters);
+        loweredQuery = "";
+        if(query != null) {
+            loweredQuery = parseString(query).trim().toLowerCase();
         }
-        candidates = flameLatestSeries();
-    } else {
-        candidates = flameCatalog(feed);
-    }
-    matching = [];
-    for(c = 0; c < candidates.length; c = c + 1) {
-        if(flameMatchesQuery(candidates[c], loweredQuery) && flameMatchesSelections(candidates[c], selections)) {
-            matching.push(candidates[c]);
+        candidates = [];
+        if(feed == "latest" && loweredQuery == "" && flameHasSelections(selections) == false) {
+            if(page > 1) {
+                return [];
+            }
+            candidates = flameLatestSeries();
+        } else {
+            candidates = flameCatalog(feed);
         }
+        matching = [];
+        for(c = 0; c < candidates.length; c = c + 1) {
+            if(flameMatchesQuery(candidates[c], loweredQuery) && flameMatchesSelections(candidates[c], selections)) {
+                matching.push(candidates[c]);
+            }
+        }
+        items = [];
+        firstIndex = (page - 1) * flamePageSize();
+        for(m = firstIndex; m < matching.length && m < firstIndex + flamePageSize(); m = m + 1) {
+            items.push(buildGallery({
+                "uid": flameText(matching[m]["series_id"]),
+                "title": flameText(matching[m]["title"]),
+                "cover": flameCover(matching[m]),
+                "data": {}
+            }));
+        }
+        return items;
     }
-    items = [];
-    firstIndex = (page - 1) * flamePageSize();
-    for(m = firstIndex; m < matching.length && m < firstIndex + flamePageSize(); m = m + 1) {
-        items.push(buildGallery({
-            "uid": flameText(matching[m]["series_id"]),
-            "title": flameText(matching[m]["title"]),
-            "cover": flameCover(matching[m]),
-            "data": {}
-        }));
+
+    override function getConcrete(uid, data) {
+        pageProps = flameData("/series/" + uid, "flame series");
+        series = pageProps["series"];
+        if(series == null) {
+            throw "Flame Comics returned an unexpected answer (flame series)";
+        }
+        alternativeTitles = [];
+        flameAddNames(alternativeTitles, series["altTitles"]);
+        authors = [];
+        flameAddNames(authors, series["author"]);
+        flameAddNames(authors, series["artist"]);
+        tags = [];
+        typeText = flameText(series["type"]);
+        if(typeText != "") {
+            tags.push(typeText);
+        }
+        flameAddNames(tags, series["tags"]);
+        chapters = [];
+        chapterList = pageProps["chapters"];
+        if(chapterList != null) {
+            for(c = 0; c < chapterList.length; c = c + 1) {
+                chapterInfo = chapterList[c];
+                token = flameText(chapterInfo["token"]);
+                if(token == "") {
+                    continue;
+                }
+                numberText = flameChapterNumber(flameText(chapterInfo["chapter"]));
+                chapterTitle = "Chapter " + numberText;
+                extraTitle = flameText(chapterInfo["title"]);
+                if(extraTitle != "") {
+                    chapterTitle = chapterTitle + ": " + extraTitle;
+                }
+                chapterTime = null;
+                if(chapterInfo["release_date"] != null) {
+                    chapterTime = parseString(chapterInfo["release_date"] * 1000);
+                }
+                chapters.push(buildChapter({
+                    "uid": uid + "/" + token,
+                    "title": chapterTitle,
+                    "timestamp": chapterTime,
+                    "data": {},
+                    "number": numberText
+                }));
+            }
+        }
+        groups = [];
+        if(chapters.length > 0) {
+            groups.push(buildChapterGroups({
+                "title": "Chapters",
+                "elements": chapters
+            }));
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": flameText(series["title"]),
+            "cover": flameCover(series),
+            "description": flamePlainText(flameText(series["description"])),
+            "tags": tags,
+            "status": flameStatus(flameText(series["status"])),
+            "alternativeTitles": alternativeTitles,
+            "authors": authors,
+            "url": flameBaseUrl() + "/series/" + uid,
+            "groups": groups
+        });
     }
-    return items;
+
+    override function getPages(uid, data) {
+        uidParts = uid.split("/");
+        pageProps = flameData("/series/" + uidParts[0] + "/" + uidParts[1], "flame chapter");
+        chapterInfo = pageProps["chapter"];
+        pageLinks = [];
+        if(chapterInfo != null && chapterInfo["images"] != null) {
+            images = chapterInfo["images"];
+            version = flameText(chapterInfo["edit_time"]);
+            imageCount = images.keys.length;
+            for(i = 0; i < imageCount + 1; i = i + 1) {
+                image = images[parseString(i)];
+                if(image == null) {
+                    continue;
+                }
+                imageName = flameText(image["name"]);
+                if(imageName != "") {
+                    pageLinks.push(flameCdnUrl() + uidParts[0] + "/" + uidParts[1] + "/" + urlEncode(imageName) + "?" + version);
+                }
+            }
+        }
+        if(pageLinks.isEmpty) {
+            throwSourceError("notFound", "Flame Comics shows no pages for this chapter");
+        }
+        return buildPages({
+            "uid": uid,
+            "value": pageLinks
+        });
+    }
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "User-Agent": flameUserAgent(),
+            "Referer": flameBaseUrl() + "/"
+        };
+    }
 }
 
 function flameStatus(statusText) {
@@ -311,106 +415,4 @@ function flameAddNames(target, names) {
             target.push(name);
         }
     }
-}
-
-function getConcrete(uid, data) {
-    pageProps = flameData("/series/" + uid, "flame series");
-    series = pageProps["series"];
-    if(series == null) {
-        throw "Flame Comics returned an unexpected answer (flame series)";
-    }
-    alternativeTitles = [];
-    flameAddNames(alternativeTitles, series["altTitles"]);
-    authors = [];
-    flameAddNames(authors, series["author"]);
-    flameAddNames(authors, series["artist"]);
-    tags = [];
-    typeText = flameText(series["type"]);
-    if(typeText != "") {
-        tags.push(typeText);
-    }
-    flameAddNames(tags, series["tags"]);
-    chapters = [];
-    chapterList = pageProps["chapters"];
-    if(chapterList != null) {
-        for(c = 0; c < chapterList.length; c = c + 1) {
-            chapterInfo = chapterList[c];
-            token = flameText(chapterInfo["token"]);
-            if(token == "") {
-                continue;
-            }
-            numberText = flameChapterNumber(flameText(chapterInfo["chapter"]));
-            chapterTitle = "Chapter " + numberText;
-            extraTitle = flameText(chapterInfo["title"]);
-            if(extraTitle != "") {
-                chapterTitle = chapterTitle + ": " + extraTitle;
-            }
-            chapterTime = null;
-            if(chapterInfo["release_date"] != null) {
-                chapterTime = parseString(chapterInfo["release_date"] * 1000);
-            }
-            chapters.push(buildChapter({
-                "uid": uid + "/" + token,
-                "title": chapterTitle,
-                "timestamp": chapterTime,
-                "data": {},
-                "number": numberText
-            }));
-        }
-    }
-    groups = [];
-    if(chapters.length > 0) {
-        groups.push(buildChapterGroups({
-            "title": "Chapters",
-            "elements": chapters
-        }));
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": flameText(series["title"]),
-        "cover": flameCover(series),
-        "description": flamePlainText(flameText(series["description"])),
-        "tags": tags,
-        "status": flameStatus(flameText(series["status"])),
-        "alternativeTitles": alternativeTitles,
-        "authors": authors,
-        "url": flameBaseUrl() + "/series/" + uid,
-        "groups": groups
-    });
-}
-
-function getPages(uid, data) {
-    uidParts = uid.split("/");
-    pageProps = flameData("/series/" + uidParts[0] + "/" + uidParts[1], "flame chapter");
-    chapterInfo = pageProps["chapter"];
-    pageLinks = [];
-    if(chapterInfo != null && chapterInfo["images"] != null) {
-        images = chapterInfo["images"];
-        version = flameText(chapterInfo["edit_time"]);
-        imageCount = images.keys.length;
-        for(i = 0; i < imageCount + 1; i = i + 1) {
-            image = images[parseString(i)];
-            if(image == null) {
-                continue;
-            }
-            imageName = flameText(image["name"]);
-            if(imageName != "") {
-                pageLinks.push(flameCdnUrl() + uidParts[0] + "/" + uidParts[1] + "/" + urlEncode(imageName) + "?" + version);
-            }
-        }
-    }
-    if(pageLinks.isEmpty) {
-        throwSourceError("notFound", "Flame Comics shows no pages for this chapter");
-    }
-    return buildPages({
-        "uid": uid,
-        "value": pageLinks
-    });
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "User-Agent": flameUserAgent(),
-        "Referer": flameBaseUrl() + "/"
-    };
 }
