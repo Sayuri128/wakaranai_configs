@@ -1,0 +1,25 @@
+import "./madara";
+
+abstract class MadaraSource extends MangaSource {
+    engine: any;
+
+    function constructor(engine) {
+        this.engine = engine;
+    }
+
+    override function getGallery(page, query, filters, feed, pageSize) {
+        return this.engine.getGallery(page, query, filters);
+    }
+
+    override function getConcrete(uid, data) {
+        return this.engine.getConcrete(uid, data);
+    }
+
+    override function getPages(uid, data) {
+        return this.engine.getPages(uid, data);
+    }
+
+    override function getImageHeaders(uid, data) {
+        return this.engine.getImageHeaders(uid, data);
+    }
+}

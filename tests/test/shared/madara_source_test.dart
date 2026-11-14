@@ -8,23 +8,25 @@ void main() {
   late MangaApiClient client;
 
   setUpAll(() {
-    final String engine = bundleScript(scriptPath('shared/madara.capyscript'));
+    final String engine = bundleScript(scriptPath('shared/madara_source.capyscript'));
     client = MangaApiClient(code: '''
 $engine
 
+class MangaReadEngine extends MadaraEngine {
+    override function titleOf(document) {
+        return "MangaRead: " + super.titleOf(document);
+    }
+}
+
 class Extension extends MadaraSource {
     function constructor() {
-        super({"baseUrl": "https://www.mangaread.org"});
-    }
-
-    function titleOf(document) {
-        return "MangaRead: " + super.titleOf(document);
+        super(new MangaReadEngine({"baseUrl": "https://www.mangaread.org"}));
     }
 }
 ''');
   });
 
-  test('an Extension subclass inherits the engine and overrides one step',
+  test('an Extension on MadaraSource runs a refined MadaraEngine',
       () async {
     await client.prepare();
     expect(client.interpreter.usesExtensionClass, isTrue);

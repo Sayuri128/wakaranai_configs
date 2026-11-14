@@ -3,7 +3,7 @@ import "html";
 import "manga_models";
 import "converter";
 
-class MadaraSource extends MangaSource {
+class MadaraEngine {
     settings: any;
 
     function constructor(settings) {
@@ -672,21 +672,21 @@ class MadaraSource extends MangaSource {
 }
 
 function madaraGetGallery(settings, page, query, filters) {
-    source = new MadaraSource(settings);
+    source = new MadaraEngine(settings);
     return source.getGallery(page, query, filters);
 }
 
 function madaraGetConcrete(settings, uid) {
-    source = new MadaraSource(settings);
+    source = new MadaraEngine(settings);
     return source.getConcrete(uid, {});
 }
 
 function madaraGetPages(settings, uid) {
-    source = new MadaraSource(settings);
+    source = new MadaraEngine(settings);
     return source.getPages(uid, {});
 }
 
 function madaraGetImageHeaders(settings) {
-    source = new MadaraSource(settings);
+    source = new MadaraEngine(settings);
     return source.getImageHeaders("", {});
 }
