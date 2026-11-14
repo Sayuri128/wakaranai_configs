@@ -1,0 +1,127 @@
+{
+  "name": "Hitomi",
+  "uid": "dab08b28-f8cd-4f2d-ad0f-54a6974aea82",
+  "logoUrl": "https://github.com/sayuri128/wakaranai_configs/blob/main/manga/hitomi/logo.png?raw=true",
+  "type": 0,
+  "nsfw": true,
+  "language": "Multi",
+  "version": 1,
+  "apiVersion": 3,
+  "minAppVersion": "1.1.0",
+  "contentKinds": [
+    "doujinshi",
+    "manga"
+  ],
+  "searchAvailable": true,
+  "protectorConfig": null,
+  "requestPolicy": {
+    "rateLimit": {
+      "requests": 8,
+      "perSeconds": 1
+    }
+  },
+  "downloadConfig": {
+    "pageDelayMs": 150,
+    "chapterDelayMs": 0
+  },
+  "feeds": [
+    {
+      "id": "latest",
+      "title": "Latest"
+    },
+    {
+      "id": "today",
+      "title": "Popular today"
+    },
+    {
+      "id": "week",
+      "title": "Popular this week"
+    },
+    {
+      "id": "month",
+      "title": "Popular this month"
+    },
+    {
+      "id": "year",
+      "title": "Popular this year"
+    }
+  ],
+  "preferences": [
+    {
+      "key": "language",
+      "type": "select",
+      "title": "Language",
+      "summary": "Only list galleries in this language",
+      "default": "",
+      "options": [
+        {
+          "value": "",
+          "label": "Any"
+        },
+        {
+          "value": "english",
+          "label": "English"
+        },
+        {
+          "value": "japanese",
+          "label": "Japanese"
+        },
+        {
+          "value": "chinese",
+          "label": "Chinese"
+        },
+        {
+          "value": "korean",
+          "label": "Korean"
+        },
+        {
+          "value": "russian",
+          "label": "Russian"
+        },
+        {
+          "value": "spanish",
+          "label": "Spanish"
+        },
+        {
+          "value": "french",
+          "label": "French"
+        },
+        {
+          "value": "german",
+          "label": "German"
+        },
+        {
+          "value": "indonesian",
+          "label": "Indonesian"
+        },
+        {
+          "value": "vietnamese",
+          "label": "Vietnamese"
+        }
+      ]
+    }
+  ],
+  "filters": [
+    {
+      "type": "ONE_OF_MULTIPLE",
+      "paramName": "Type",
+      "param": "type",
+      "values": [
+        "all",
+        "doujinshi",
+        "manga",
+        "artistcg",
+        "gamecg",
+        "imageset"
+      ],
+      "labels": [
+        "All",
+        "Doujinshi",
+        "Manga",
+        "Artist CG",
+        "Game CG",
+        "Image Set"
+      ]
+    }
+  ]
+}
