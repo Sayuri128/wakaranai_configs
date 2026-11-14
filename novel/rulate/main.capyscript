@@ -68,56 +68,155 @@ function rulateBookId(href) {
     return href.substring(markerAt + marker.length).split("?")[0].split("/")[0];
 }
 
-function getGallery(page, query, filters, feed, pageSize) {
-    searchParams = {"t": "", "sort": "6", "Book_page": parseString(page)};
-    if(feed != null && feed != "") {
-        searchParams["sort"] = feed;
-    }
-    if(query != null && parseString(query).trim() != "") {
-        searchParams["t"] = parseString(query).trim();
-    }
-    if(filters != null) {
-        for(i = 0; i < filters.length; i = i + 1) {
-            filterInfo = filters[i]["filter"];
-            if(filterInfo != null && filterInfo["param"] == "cat" && filters[i]["selected"] != null && filters[i]["selected"] != "") {
-                searchParams["cat"] = parseString(filters[i]["selected"]);
+class Extension extends NovelSource {
+    override function getGallery(page, query, filters, feed, pageSize) {
+        searchParams = {"t": "", "sort": "6", "Book_page": parseString(page)};
+        if(feed != null && feed != "") {
+            searchParams["sort"] = feed;
+        }
+        if(query != null && parseString(query).trim() != "") {
+            searchParams["t"] = parseString(query).trim();
+        }
+        if(filters != null) {
+            for(i = 0; i < filters.length; i = i + 1) {
+                filterInfo = filters[i]["filter"];
+                if(filterInfo != null && filterInfo["param"] == "cat" && filters[i]["selected"] != null && filters[i]["selected"] != "") {
+                    searchParams["cat"] = parseString(filters[i]["selected"]);
+                }
             }
         }
+        body = rulateGet("/search", searchParams, "rulate search");
+        document = createHTMLParser(body);
+        if(page > 1) {
+            activePage = document.querySelector(".books-pagination li.active");
+            if(activePage != null && parseInt(activePage.text.trim()) != page) {
+                return [];
+            }
+        }
+        entries = document.querySelectorAll("ul.search-results > li");
+        items = [];
+        seen = [];
+        for(e = 0; e < entries.length; e = e + 1) {
+            link = entries[e].querySelector("p.book-tooltip a");
+            if(link == null) {
+                continue;
+            }
+            bookId = rulateBookId(rulateAttribute(link, "href"));
+            if(bookId == "" || seen.contains(bookId)) {
+                continue;
+            }
+            seen.push(bookId);
+            coverUrl = "";
+            coverImage = entries[e].querySelector(".th img");
+            if(coverImage != null) {
+                coverUrl = rulateAbsolute(rulateAttribute(coverImage, "src"));
+            }
+            items.push(buildGallery({
+                "uid": bookId,
+                "title": link.text.trim(),
+                "cover": coverUrl,
+                "data": {}
+            }));
+        }
+        return items;
     }
-    body = rulateGet("/search", searchParams, "rulate search");
-    document = createHTMLParser(body);
-    if(page > 1) {
-        activePage = document.querySelector(".books-pagination li.active");
-        if(activePage != null && parseInt(activePage.text.trim()) != page) {
-            return [];
+
+    override function getConcrete(uid, data) {
+        body = rulateGet("/book/" + uid, {}, "rulate book");
+        document = createHTMLParser(body);
+        heading = document.querySelector("h1 [itemprop='name']");
+        if(heading == null) {
+            heading = document.querySelector("h1");
         }
-    }
-    entries = document.querySelectorAll("ul.search-results > li");
-    items = [];
-    seen = [];
-    for(e = 0; e < entries.length; e = e + 1) {
-        link = entries[e].querySelector("p.book-tooltip a");
-        if(link == null) {
-            continue;
+        if(heading == null) {
+            throw "Rulate returned an unexpected page (rulate book)";
         }
-        bookId = rulateBookId(rulateAttribute(link, "href"));
-        if(bookId == "" || seen.contains(bookId)) {
-            continue;
+        alternativeTitles = [];
+        originalElement = document.querySelector("h1 + div");
+        if(originalElement != null && originalElement.text.trim() != "") {
+            alternativeTitles.push(originalElement.text.trim());
         }
-        seen.push(bookId);
         coverUrl = "";
-        coverImage = entries[e].querySelector(".th img");
+        coverImage = document.querySelector("#Info .images img");
         if(coverImage != null) {
             coverUrl = rulateAbsolute(rulateAttribute(coverImage, "src"));
         }
-        items.push(buildGallery({
-            "uid": bookId,
-            "title": link.text.trim(),
+        description = "";
+        descriptionMeta = document.querySelector("meta[property='og:description']");
+        if(descriptionMeta == null) {
+            descriptionMeta = document.querySelector("meta[name='description']");
+        }
+        if(descriptionMeta != null) {
+            description = rulateAttribute(descriptionMeta, "content").trim();
+        }
+        tags = rulateInfoLinks(document, "Жанры:");
+        tagNames = rulateInfoLinks(document, "Тэги:");
+        for(t = 0; t < tagNames.length; t = t + 1) {
+            tags.push(tagNames[t]);
+        }
+        showPaid = getPreference("showPaid") == true;
+        chapters = [];
+        seen = [];
+        rulateChapterRows(document, uid, showPaid, chapters, seen);
+        lastPage = rulateLastChapterPage(document);
+        for(p = 2; p <= lastPage; p = p + 1) {
+            pageBody = rulateGet("/book/" + uid, {"Chapter_page": parseString(p)}, "rulate chapters");
+            rulateChapterRows(createHTMLParser(pageBody), uid, showPaid, chapters, seen);
+        }
+        ordered = [];
+        for(c = chapters.length - 1; c >= 0; c = c - 1) {
+            ordered.push(chapters[c]);
+        }
+        groups = [];
+        if(ordered.length > 0) {
+            groups.push(buildChapterGroups({
+                "title": "Главы",
+                "elements": ordered
+            }));
+        }
+        return buildConcrete({
+            "uid": uid,
+            "title": heading.text.trim(),
             "cover": coverUrl,
-            "data": {}
-        }));
+            "description": description,
+            "tags": tags,
+            "status": statusUndefined(),
+            "alternativeTitles": alternativeTitles,
+            "authors": [],
+            "url": rulateBaseUrl() + "/book/" + uid,
+            "groups": groups
+        });
     }
-    return items;
+
+    override function getChapterText(uid, data) {
+        uidParts = uid.split("/");
+        body = rulateGet("/book/" + uidParts[0] + "/" + uidParts[1] + "/ready_new", {}, "rulate chapter");
+        document = createHTMLParser(body);
+        content = document.querySelector(".content-text");
+        if(content == null) {
+            throwSourceError("loginRequired", "Rulate only shows this chapter after purchase or sign-in");
+        }
+        chapterHtml = rulateInnerHtml(content).trim();
+        if(chapterHtml == "") {
+            throwSourceError("loginRequired", "Rulate only shows this chapter after purchase or sign-in");
+        }
+        chapterTitle = "";
+        titleElement = document.querySelector(".chapter-title, h1");
+        if(titleElement != null) {
+            chapterTitle = titleElement.text.trim();
+        }
+        if(chapterTitle == "") {
+            return buildNovelChapter({"html": chapterHtml});
+        }
+        return buildNovelChapter({"html": chapterHtml, "title": chapterTitle});
+    }
+
+    override function getImageHeaders(uid, data) {
+        return {
+            "User-Agent": rulateUserAgent(),
+            "Referer": rulateBaseUrl() + "/"
+        };
+    }
 }
 
 function rulateInfoLinks(document, label) {
@@ -196,73 +295,6 @@ function rulateLastChapterPage(document) {
     return parseInt(href.substring(markerAt + marker.length).split("&")[0]);
 }
 
-function getConcrete(uid, data) {
-    body = rulateGet("/book/" + uid, {}, "rulate book");
-    document = createHTMLParser(body);
-    heading = document.querySelector("h1 [itemprop='name']");
-    if(heading == null) {
-        heading = document.querySelector("h1");
-    }
-    if(heading == null) {
-        throw "Rulate returned an unexpected page (rulate book)";
-    }
-    alternativeTitles = [];
-    originalElement = document.querySelector("h1 + div");
-    if(originalElement != null && originalElement.text.trim() != "") {
-        alternativeTitles.push(originalElement.text.trim());
-    }
-    coverUrl = "";
-    coverImage = document.querySelector("#Info .images img");
-    if(coverImage != null) {
-        coverUrl = rulateAbsolute(rulateAttribute(coverImage, "src"));
-    }
-    description = "";
-    descriptionMeta = document.querySelector("meta[property='og:description']");
-    if(descriptionMeta == null) {
-        descriptionMeta = document.querySelector("meta[name='description']");
-    }
-    if(descriptionMeta != null) {
-        description = rulateAttribute(descriptionMeta, "content").trim();
-    }
-    tags = rulateInfoLinks(document, "Жанры:");
-    tagNames = rulateInfoLinks(document, "Тэги:");
-    for(t = 0; t < tagNames.length; t = t + 1) {
-        tags.push(tagNames[t]);
-    }
-    showPaid = getPreference("showPaid") == true;
-    chapters = [];
-    seen = [];
-    rulateChapterRows(document, uid, showPaid, chapters, seen);
-    lastPage = rulateLastChapterPage(document);
-    for(p = 2; p <= lastPage; p = p + 1) {
-        pageBody = rulateGet("/book/" + uid, {"Chapter_page": parseString(p)}, "rulate chapters");
-        rulateChapterRows(createHTMLParser(pageBody), uid, showPaid, chapters, seen);
-    }
-    ordered = [];
-    for(c = chapters.length - 1; c >= 0; c = c - 1) {
-        ordered.push(chapters[c]);
-    }
-    groups = [];
-    if(ordered.length > 0) {
-        groups.push(buildChapterGroups({
-            "title": "Главы",
-            "elements": ordered
-        }));
-    }
-    return buildConcrete({
-        "uid": uid,
-        "title": heading.text.trim(),
-        "cover": coverUrl,
-        "description": description,
-        "tags": tags,
-        "status": statusUndefined(),
-        "alternativeTitles": alternativeTitles,
-        "authors": [],
-        "url": rulateBaseUrl() + "/book/" + uid,
-        "groups": groups
-    });
-}
-
 function rulateInnerHtml(element) {
     markup = element.outerHtml;
     start = markup.indexOf(">") + 1;
@@ -274,34 +306,4 @@ function rulateInnerHtml(element) {
         return "";
     }
     return markup.substring(start, end);
-}
-
-function getChapterText(uid, data) {
-    uidParts = uid.split("/");
-    body = rulateGet("/book/" + uidParts[0] + "/" + uidParts[1] + "/ready_new", {}, "rulate chapter");
-    document = createHTMLParser(body);
-    content = document.querySelector(".content-text");
-    if(content == null) {
-        throwSourceError("loginRequired", "Rulate only shows this chapter after purchase or sign-in");
-    }
-    chapterHtml = rulateInnerHtml(content).trim();
-    if(chapterHtml == "") {
-        throwSourceError("loginRequired", "Rulate only shows this chapter after purchase or sign-in");
-    }
-    chapterTitle = "";
-    titleElement = document.querySelector(".chapter-title, h1");
-    if(titleElement != null) {
-        chapterTitle = titleElement.text.trim();
-    }
-    if(chapterTitle == "") {
-        return buildNovelChapter({"html": chapterHtml});
-    }
-    return buildNovelChapter({"html": chapterHtml, "title": chapterTitle});
-}
-
-function getImageHeaders(uid, data) {
-    return {
-        "User-Agent": rulateUserAgent(),
-        "Referer": rulateBaseUrl() + "/"
-    };
 }
