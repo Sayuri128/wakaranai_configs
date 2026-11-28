@@ -5,14 +5,10 @@
   "type": 0,
   "nsfw": false,
   "language": "Українська",
-  "version": 2,
+  "version": 3,
   "apiVersion": 3,
   "minAppVersion": "1.1.0",
   "filters": [],
-  "protectorConfig": {
-    "pingUrl": "https://manga.in.ua/mangas/page/1",
-    "needToLogin": false,
-    "inAppBrowserInterceptor": true
-  },
+  "protectorConfig": null,
   "searchAvailable": true
 }

@@ -3,306 +3,382 @@ import "json";
 import "html";
 import "manga_models";
 import "converter";
+import "errors";
+
+function miuaBase() {
+    return "https://manga.in.ua";
+}
+
+function miuaPageSize() {
+    return 36;
+}
+
+function miuaUserAgent() {
+    return "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36";
+}
+
+function miuaHeaders() {
+    return {
+        "User-Agent": miuaUserAgent(),
+        "Referer": miuaBase() + "/"
+    };
+}
+
+function miuaGet(requestUrl, requestParams, requestLabel) {
+    response = httpGet({
+        "url": requestUrl,
+        "params": requestParams,
+        "paths": {},
+        "headers": miuaHeaders(),
+        "throughWeb": false
+    });
+    responseStatus = response["statusCode"];
+    if (responseStatus == 200) {
+        return response["body"];
+    }
+    if (responseStatus == 404) {
+        throwSourceError("notFound", requestLabel + " is no longer on Manga/in/UA");
+    }
+    if (responseStatus == 429) {
+        throwSourceError("rateLimited", "Manga/in/UA is rate limiting requests (" + requestLabel + ")");
+    }
+    if (responseStatus == 0 || responseStatus >= 500) {
+        throwSourceError("sourceDown", "Manga/in/UA answered HTTP " + parseString(responseStatus) + " (" + requestLabel + ")");
+    }
+    throw "HTTP " + parseString(responseStatus) + " (Manga/in/UA " + requestLabel + ")";
+}
+
+function miuaAbsolute(link) {
+    if (link == null || link == "") {
+        return "";
+    }
+    if (link.startsWith("http")) {
+        return link;
+    }
+    if (link.startsWith("//")) {
+        return "https:" + link;
+    }
+    if (link.startsWith("/")) {
+        return miuaBase() + link;
+    }
+    return miuaBase() + "/" + link;
+}
+
+function miuaText(value) {
+    if (value == null) {
+        return "";
+    }
+    return parseString(value).trim();
+}
+
+function miuaNumber(numberText) {
+    cleanNumber = miuaText(numberText);
+    if (cleanNumber == "") {
+        return null;
+    }
+    parsedNumber = null;
+    try {
+        parsedNumber = parseDouble(cleanNumber.replaceAll(",", "."));
+    } catch (e) {
+        parsedNumber = null;
+    }
+    return parsedNumber;
+}
+
+function miuaYearText(yearValue) {
+    yearText = miuaText(yearValue).replaceAll(",", "").replaceAll(";", "").trim();
+    if (yearText.length != 4 || miuaNumber(yearText) == null) {
+        return "";
+    }
+    return yearText;
+}
+
+function miuaStatus(statusText) {
+    statusLower = miuaText(statusText).toLowerCase();
+    if (statusLower == "") {
+        return statusUndefined();
+    }
+    if (statusLower.contains("трива") || statusLower.contains("видаєт")) {
+        return statusOngoing();
+    }
+    if (statusLower.contains("закінч") || statusLower.contains("заверш")) {
+        return statusReleased();
+    }
+    if (statusLower.contains("заморож") || statusLower.contains("призуп") || statusLower.contains("пауз")) {
+        return statusPaused();
+    }
+    if (statusLower.contains("покину") || statusLower.contains("скасов")) {
+        return statusCanceled();
+    }
+    if (statusLower.contains("анонс")) {
+        return statusAnnounce();
+    }
+    return statusUndefined();
+}
+
+function miuaOptional(value) {
+    if (value == null || value == "") {
+        return null;
+    }
+    return value;
+}
+
+function miuaGalleryItem(catalogItem) {
+    return buildGallery({
+        "uid": miuaAbsolute(catalogItem["url"]),
+        "title": miuaText(catalogItem["name"]),
+        "cover": miuaAbsolute(catalogItem["img"]),
+        "data": {},
+        "status": miuaStatus(catalogItem["st"]),
+        "subtitle": miuaOptional(miuaText(catalogItem["type"])),
+        "year": miuaOptional(miuaYearText(catalogItem["year"])),
+        "rating": miuaNumber(catalogItem["rate"])
+    });
+}
+
+function miuaFirstByClass(parent, className) {
+    found = parent.getElementsByClassName(className);
+    if (found.isEmpty) {
+        return null;
+    }
+    return found[0];
+}
+
+function miuaTitleId(titleDocument, titleUrl) {
+    titleArticle = miuaFirstByClass(titleDocument, "mt");
+    if (titleArticle != null) {
+        articleId = titleArticle.attributes["data-title-id"];
+        if (articleId != null && articleId != "") {
+            return articleId;
+        }
+    }
+    lastSegment = titleUrl.split("/").last;
+    return lastSegment.split("-")[0];
+}
+
+function miuaTags(titleDocument) {
+    foundTags = [];
+    genresBlock = miuaFirstByClass(titleDocument, "mt-genres");
+    if (genresBlock == null) {
+        return foundTags;
+    }
+    genreLinks = genresBlock.getElementsByTagName("a");
+    for (gl = 0; gl < genreLinks.length; gl = gl + 1) {
+        genreName = miuaText(genreLinks[gl].text);
+        if (genreName != "" && foundTags.contains(genreName) == false) {
+            foundTags.push(genreName);
+        }
+    }
+    return foundTags;
+}
+
+function miuaYear(titleDocument) {
+    tagItems = titleDocument.getElementsByClassName("mt-tag");
+    for (ty = 0; ty < tagItems.length; ty = ty + 1) {
+        yearLinks = tagItems[ty].getElementsByTagName("a");
+        if (yearLinks.isEmpty) {
+            continue;
+        }
+        yearHref = yearLinks[0].attributes["href"];
+        if (yearHref != null && yearHref.contains("/xfsearch/yer/")) {
+            return miuaYearText(yearLinks[0].text);
+        }
+    }
+    return "";
+}
+
+function miuaStatusText(titleDocument) {
+    statusTag = miuaFirstByClass(titleDocument, "mt-status");
+    if (statusTag == null) {
+        return "";
+    }
+    statusLinks = statusTag.getElementsByTagName("a");
+    if (statusLinks.isEmpty) {
+        return miuaText(statusTag.text);
+    }
+    return miuaText(statusLinks[0].text);
+}
+
+function miuaChapterTitle(chapterInfo) {
+    volumeText = miuaText(chapterInfo["tom"]);
+    numberText = miuaText(chapterInfo["num"]);
+    chapterName = miuaText(chapterInfo["name"]);
+    chapterLabel = "";
+    if (volumeText != "" && volumeText != "0") {
+        chapterLabel = "Том " + volumeText + " ";
+    }
+    if (numberText != "") {
+        chapterLabel = chapterLabel + "Розділ " + numberText;
+    }
+    chapterLabel = chapterLabel.trim();
+    if (chapterName != "") {
+        if (chapterLabel == "") {
+            chapterLabel = chapterName;
+        } else {
+            chapterLabel = chapterLabel + " - " + chapterName;
+        }
+    }
+    if (chapterLabel == "") {
+        chapterLabel = "Розділ";
+    }
+    return chapterLabel;
+}
+
+function miuaTimestamp(epochSeconds) {
+    if (epochSeconds == null || epochSeconds == "") {
+        return null;
+    }
+    epochMillis = parseInt(parseString(epochSeconds)) * 1000;
+    return parseString(epochMillis);
+}
+
+function miuaChapter(chapterInfo) {
+    return buildChapter({
+        "uid": miuaAbsolute(chapterInfo["link"]),
+        "title": miuaChapterTitle(chapterInfo),
+        "timestamp": miuaTimestamp(chapterInfo["date"]),
+        "data": {},
+        "number": miuaNumber(chapterInfo["num"]),
+        "volume": miuaNumber(chapterInfo["tom"])
+    });
+}
+
+function miuaChapterGroups(titleId) {
+    chaptersBody = miuaGet(miuaBase() + "/engine/ajax/controller.php", {
+        "mod": "mgchapters",
+        "news_id": titleId
+    }, "chapters of " + titleId);
+    chaptersData = jsonDecode(chaptersBody);
+    chapterList = chaptersData["chapters"];
+    groupNames = [];
+    groupChapters = [];
+    if (chapterList == null) {
+        return [];
+    }
+    for (cl = chapterList.length - 1; cl >= 0; cl = cl - 1) {
+        listedChapter = chapterList[cl];
+        if (listedChapter["link"] == null || listedChapter["link"] == "") {
+            continue;
+        }
+        teamName = miuaText(listedChapter["team"]);
+        if (teamName == "") {
+            teamName = "Переклад";
+        }
+        groupIndex = groupNames.indexOf(teamName);
+        if (groupIndex < 0) {
+            groupNames.push(teamName);
+            groupChapters.push([]);
+            groupIndex = groupNames.length - 1;
+        }
+        targetGroup = groupChapters[groupIndex];
+        targetGroup.push(miuaChapter(listedChapter));
+    }
+    builtGroups = [];
+    for (bg = 0; bg < groupNames.length; bg = bg + 1) {
+        builtGroups.push(buildChapterGroups({"title": groupNames[bg], "elements": groupChapters[bg]}));
+    }
+    return builtGroups;
+}
+
+function miuaPageLinks(chapterDocument) {
+    pageLinks = [];
+    pageFigures = chapterDocument.getElementsByClassName("rp");
+    for (pf = 0; pf < pageFigures.length; pf = pf + 1) {
+        pageImages = pageFigures[pf].getElementsByTagName("img");
+        if (pageImages.isEmpty) {
+            continue;
+        }
+        pageSource = pageImages[0].attributes["data-src"];
+        if (pageSource == null || pageSource == "") {
+            pageSource = pageImages[0].attributes["src"];
+        }
+        if (pageSource != null && pageSource != "") {
+            pageLinks.push(miuaAbsolute(pageSource));
+        }
+    }
+    return pageLinks;
+}
 
 class Extension extends MangaSource {
     override function getGallery(page, query, filters) {
-        result = null;
-
-        if(query == "") {
-            result = httpGet({
-                "url": "https://manga.in.ua/mangas/page/" + parseString(page),
-                "params": {},
-                "paths": {},
-                "headers": {},
-                "throughWeb": true
-            });
-        } else {
-            result = httpPost({
-                "url": "https://manga.in.ua/index.php",
-                "params": {
-                    "do": "search",
-                    "subaction": "search",
-                    "full_search": "0",
-                    "story": query,
-                    "search_start": page
-                },
-                "paths": {},
-                "body": {},
-                "headers": {},
-                "throughWeb": false
-            });
+        catalogParams = {
+            "mode": "catalog",
+            "sort": "pop",
+            "page": parseString(page),
+            "per": parseString(miuaPageSize())
+        };
+        searchText = miuaText(query);
+        if (searchText != "") {
+            catalogParams["q"] = searchText;
         }
-
-        document = createHTMLParser(result["body"]);
-
-        movie = document.getElementsByClassName("movie");
-
-        items = [];
-
-        for(i = 0; i < movie.length - 1; i = i + 1) {
-            e = movie[i];
-
-            uid = "";
-            title = "";
-            cover = "";
-
-            if(e.getElementsByTagName("h3")[0] == null ||
-               e.getElementsByTagName("h3")[0].getElementsByTagName("a")[0] == null ||
-               e.getElementsByTagName("h3")[0].getElementsByTagName("a")[0].attributes["href"] == null) {
-               uid = "";
-            } else {
-                uid = e.getElementsByTagName("h3")[0].getElementsByTagName("a")[0].attributes["href"];
-            }
-
-            if(e.getElementsByTagName("h3")[0] == null ||
-                e.getElementsByTagName("h3")[0].getElementsByTagName("a")[0] == null) {
-                title = "";
-            } else {
-                title = e.getElementsByTagName("h3")[0].getElementsByTagName("a")[0].text;
-            }
-
-            if(e.getElementsByTagName("figure").isEmpty) {
-                cover = "";
-            } else if (e.getElementsByTagName("figure")[0] == null ||
-                e.getElementsByTagName("figure")[0].getElementsByTagName("img")[0] == null
-            ) {
-                cover = "";
-            } else {
-                dataSrc = e.getElementsByTagName("figure")[0]
-                    .getElementsByTagName("img")[0].attributes["data-src"];
-                if(dataSrc == null) {
-                    cover = "https://manga.in.ua/" + e.getElementsByTagName("figure")[0]
-                    .getElementsByTagName("img")[0].attributes["src"];
-                } else {
-                    cover = "https://manga.in.ua/" + dataSrc;
-                }
-            }
-
-            if(uid != "") {
-                items.push(buildGallery({
-                    "uid": uid,
-                    "title": title,
-                    "cover": cover,
-                    "data": {}
-                }));
-            }
+        catalogBody = miuaGet(miuaBase() + "/engine/ajax/mgsearch.php", catalogParams, "catalog page " + parseString(page));
+        catalogData = jsonDecode(catalogBody);
+        catalogItems = catalogData["items"];
+        if (catalogItems == null) {
+            return [];
         }
-
-        return items;
-    }
-
-    override function getConcrete(uid) {
-        result = httpGet({
-            "url": uid,
-            "params": {},
-            "paths": {},
-            "headers": {},
-            "throughWeb": true
-        });
-
-        jsScript = `
-        let fun = () => {
-            return new Promise((resolve) => {
-                let attempts = 0;
-                const check = () => {
-                    attempts++;
-                    const el = document.getElementById('linkstocomics');
-                    if (el && typeof site_login_hash !== 'undefined') {
-                        const news_id = el.getAttribute('data-news_id');
-                        const news_category = el.getAttribute('data-news_category');
-                        const form = new URLSearchParams({
-                            action: 'show',
-                            news_id: news_id ? news_id.toString() : '',
-                            news_category: news_category ? news_category.toString() : '',
-                            this_link: news_category === '54' ? (el.getAttribute('data-this_link') || '') : '',
-                            user_hash: site_login_hash
-                        });
-                        fetch('/engine/ajax/controller.php?mod=load_chapters', {
-                            method: 'POST',
-                            body: form,
-                            headers: {'X-Requested-With': 'XMLHttpRequest'}
-                        })
-                            .then((r) => r.text())
-                            .then((html) => resolve({html: html}))
-                            .catch((e) => resolve({html: 'error'}));
-                    } else if (attempts < 20) {
-                        setTimeout(check, 500);
-                    } else {
-                        resolve(null);
-                    }
-                };
-                check();
-            });
-        }
-
-        return fun();
-    `
-
-        chaptersResult = executeJsScript({"code": jsScript});
-        if(chaptersResult == null) {
-            throw "manga.in.ua: chapter list block not found";
-        }
-        chaptersHtml = chaptersResult["html"];
-        if(chaptersHtml == "empty" || chaptersHtml == "hash" || chaptersHtml == "error") {
-            throw "manga.in.ua: failed to load chapters (" + chaptersHtml + ")";
-        }
-
-        pageDocument = createHTMLParser(result["body"]);
-        document = createHTMLParser(chaptersHtml);
-
-        chaptersTags = document.getElementsByClassName("ltcitems");
-        chapters = [];
-
-        for(i = 0; i < chaptersTags.length; i = i + 1) {
-            fastNav = chaptersTags[i].getElementsByClassName("forfastnavigation");
-            if(fastNav.isEmpty) {
+        galleryItems = [];
+        for (ci = 0; ci < catalogItems.length; ci = ci + 1) {
+            if (catalogItems[ci]["url"] == null || catalogItems[ci]["url"] == "") {
                 continue;
             }
-            chapterUid = fastNav[0].attributes["href"];
-            chapterTitle = fastNav[0].text;
-            ltcright = chaptersTags[i].getElementsByClassName("ltcright");
-            timestamp = "";
-            if(ltcright.length > 0) {
-                timestamp = ltcright[0].text;
-            }
-            chapters.push(buildChapter({
-                "uid": chapterUid,
-                "title": chapterTitle,
-                "timestamp": timestamp,
-                "data": {}
-            }));
+            galleryItems.push(miuaGalleryItem(catalogItems[ci]));
         }
+        return galleryItems;
+    }
 
-        cover = "";
-        posterEls = pageDocument.getElementsByClassName("item__full-sidebar--poster");
-        if(posterEls.length > 0) {
-            imgEls = posterEls[0].getElementsByTagName("img");
-            if(imgEls.length > 0) {
-                cover = "https://manga.in.ua" + imgEls[0].attributes["src"];
+    override function getConcrete(uid, data) {
+        titleUrl = miuaAbsolute(uid);
+        titleDocument = createHTMLParser(miuaGet(titleUrl, {}, "title"));
+        titleHeading = miuaFirstByClass(titleDocument, "mt-title");
+        if (titleHeading == null) {
+            throwSourceError("notFound", "Manga/in/UA has no title page at " + titleUrl);
+        }
+        titleCover = "";
+        coverBlock = miuaFirstByClass(titleDocument, "mt-cover");
+        if (coverBlock != null) {
+            coverImages = coverBlock.getElementsByTagName("img");
+            if (coverImages.isEmpty == false) {
+                titleCover = miuaAbsolute(coverImages[0].attributes["src"]);
             }
         }
-
-        tags = [];
-        sectionEls = pageDocument.getElementsByClassName("item__full-sidebar--section");
-        if(sectionEls.length > 1) {
-            tagsDocs = sectionEls[1].getElementsByClassName("item__full-sideba--header");
-            for(i = 0; i < tagsDocs.length; i = i + 1) {
-                e = tagsDocs[i];
-                if(e.text.contains("Жанри")) {
-                    genresDocs = e.getElementsByTagName("a");
-                    for(j = 0; j < genresDocs.length; j = j + 1) {
-                        tags.push(genresDocs[j].text);
-                    }
-                }
-            }
+        titleDescription = "";
+        descriptionBlock = miuaFirstByClass(titleDocument, "mt-desc");
+        if (descriptionBlock != null) {
+            titleDescription = miuaText(descriptionBlock.text);
         }
-
-        description = "";
-        descEls = pageDocument.getElementsByClassName("item__full-description");
-        if(descEls.length > 0) {
-            description = descEls[0].text;
-        }
-
-        concreteTitle = "";
-        titleEls = pageDocument.getElementsByClassName("UAname");
-        if(titleEls.length > 0) {
-            concreteTitle = titleEls[0].text;
-        }
-
         return buildConcrete({
             "uid": uid,
-            "title": concreteTitle,
-            "description": description,
-            "cover": cover,
-            "tags": tags,
+            "title": miuaText(titleHeading.text),
+            "cover": titleCover,
+            "description": titleDescription,
+            "tags": miuaTags(titleDocument),
+            "status": miuaStatus(miuaStatusText(titleDocument)),
             "alternativeTitles": [],
-            "status": null,
-            "url": uid,
-            "groups": [
-                buildChapterGroups({
-                    "title": "Default",
-                    "elements": chapters
-                })
-            ]
+            "year": miuaOptional(miuaYear(titleDocument)),
+            "url": titleUrl,
+            "groups": miuaChapterGroups(miuaTitleId(titleDocument, titleUrl))
         });
     }
 
-    override function getPages(uid) {
-        result = httpGet({
-            "url": uid,
-            "params": {},
-            "paths": {},
-            "headers": {},
-            "throughWeb": true
+    override function getPages(uid, data) {
+        chapterUrl = miuaAbsolute(uid);
+        chapterDocument = createHTMLParser(miuaGet(chapterUrl, {}, "chapter"));
+        pageLinks = miuaPageLinks(chapterDocument);
+        if (pageLinks.isEmpty) {
+            throwSourceError("notFound", "Manga/in/UA returned no pages for " + chapterUrl);
+        }
+        return buildPages({
+            "uid": uid,
+            "value": pageLinks
         });
-
-        jsScript = `
-        let fun = () => {
-            return new Promise((resolve) => {
-                let attempts = 0;
-                const check = () => {
-                    attempts++;
-                    const el = document.getElementById('comics');
-                    if (el && typeof site_login_hash !== 'undefined') {
-                        const query = new URLSearchParams({
-                            mod: 'load_chapters_image',
-                            news_id: el.getAttribute('data-news_id').toString(),
-                            action: 'show',
-                            user_hash: site_login_hash
-                        });
-                        fetch('/engine/ajax/controller.php?' + query.toString(), {
-                            headers: {'X-Requested-With': 'XMLHttpRequest'}
-                        })
-                            .then((r) => r.text())
-                            .then((html) => resolve({html: html}))
-                            .catch((e) => resolve({html: ''}));
-                    } else if (attempts < 20) {
-                        setTimeout(check, 500);
-                    } else {
-                        resolve(null);
-                    }
-                };
-                check();
-            });
-        }
-
-        return fun();
-    `
-
-        pagesResult = executeJsScript({"code": jsScript});
-
-        if(pagesResult == null) {
-            return buildPages({ "uid": uid, "value": [] });
-        }
-
-        document = createHTMLParser(pagesResult["html"]);
-
-        value = [];
-
-        images = document.getElementsByTagName("img");
-
-        for(i = 0; i < images.length; i = i + 1) {
-            dataSrc = images[i].attributes["data-src"];
-            if(dataSrc != null) {
-                value.push(dataSrc);
-            }
-        }
-
-        return buildPages({ "uid": uid,
-                            "value": value });
     }
 
     override function getImageHeaders(uid) {
-        headers = getHeaders();
-
         return {
-            "user-agent": headers["user-agent"],
+            "user-agent": miuaUserAgent(),
             "Accept": "image/avif,image/webp,*/*",
-            "referer": "https://manga.in.ua/",
+            "referer": miuaBase() + "/"
         };
-    }
-
-    override function passProtector(body, headers, cookies) {
-        useHeaders({"headers": headers});
     }
 }

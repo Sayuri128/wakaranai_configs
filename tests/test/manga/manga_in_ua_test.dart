@@ -1,133 +1,90 @@
-import 'package:capyscript/Interpreter/interpreter.dart';
-import 'package:capyscript/modules/waka_models/models/manga/manga_concrete_view/chapter/pages/pages.dart';
+import 'package:capyscript/api_clients/manga_api_client.dart';
+import 'package:capyscript/modules/waka_models/models/config_info/config_info.dart';
 import 'package:capyscript/modules/waka_models/models/manga/manga_concrete_view/manga_concrete_view.dart';
 import 'package:capyscript/modules/waka_models/models/manga/manga_gallery_view/manga_gallery_view.dart';
 import 'package:test/test.dart';
-import '../helpers/auth_session.dart';
-import '../helpers/real_browser_interceptor_controller.dart';
-import '../helpers/scraper_helpers.dart';
+
+import '../helpers/extension_host_helpers.dart';
 
 void main() {
-  late Interpreter interpreter;
-  late RealBrowserInterceptorController browser;
+  late ConfigInfo config;
+  late MangaApiClient client;
   late List<MangaGalleryView> galleryPage1;
-  late List<MangaGalleryView> galleryPage2;
-  late List<MangaGalleryView> galleryWithQuery;
   late MangaConcreteView concrete;
-  late Pages pages;
 
   setUpAll(() async {
-    interpreter = Interpreter.fromFile(
-      path: scriptPath('manga/manga_in_ua/main.capyscript'),
+    config = loadConfig('manga/manga_in_ua');
+    client = MangaApiClient(
+      code: readScript('manga/manga_in_ua'),
+      host: hostFor(config),
     );
-    browser = RealBrowserInterceptorController(headless: true);
-
-    final auth = await AuthSession(
-      name: 'manga_in_ua',
-      requiresLogin: false,
-    ).load();
-
-    await browser.launch(
-      cookies: auth.cookies,
-      localStorage: auth.localStorage,
-    );
-
-    await interpreter.runFunction(
-      'passWebBrowserInterceptorController',
-      arguments: {'controller': browser},
-    );
-
-    await setupBrowserWithCookies(
-      interpreter,
-      browser,
-      'https://manga.in.ua',
-    );
-
-    galleryPage1 = ((await interpreter.runFunction(
-      'getGallery',
-      arguments: {'page': 1, 'query': '', 'filters': []},
-    )) as List)
-        .cast<MangaGalleryView>();
-
-    galleryPage2 = ((await interpreter.runFunction(
-      'getGallery',
-      arguments: {'page': 2, 'query': '', 'filters': []},
-    )) as List)
-        .cast<MangaGalleryView>();
-
-    galleryWithQuery = ((await interpreter.runFunction(
-      'getGallery',
-      arguments: {'page': 1, 'query': 'наруто', 'filters': []},
-    )) as List)
-        .cast<MangaGalleryView>();
-
-    concrete = await interpreter.runFunction(
-      'getConcrete',
-      arguments: {'uid': galleryPage1.first.uid},
-    ) as MangaConcreteView;
-
-    pages = await interpreter.runFunction(
-      'getPages',
-      arguments: {'uid': concrete.groups.first.elements.first.uid},
-    ) as Pages;
+    galleryPage1 = await client.getGallery(page: 1, query: '', filters: []);
+    concrete = await client.getConcrete(uid: galleryPage1.first.uid, data: {});
   });
 
-  tearDownAll(() async {
-    await browser.dispose();
-  });
-
-  group('getGallery (no query)', () {
-    test('returns a non-empty list', () {
+  group('getGallery', () {
+    test('lists the catalogue with titles and covers', () {
       expect(galleryPage1, isNotEmpty);
-    });
-
-    test('items have non-empty title and valid cover URL', () {
       for (final item in galleryPage1) {
+        expect(item.uid, startsWith('https://manga.in.ua/'));
         expect(item.title, isNotEmpty);
-        expect(item.cover, startsWith('https'));
+        expect(item.cover, startsWith('https://manga.in.ua/'));
       }
     });
 
-    test('page 2 returns a different set than page 1', () {
-      expect(galleryPage2.first.uid, isNot(equals(galleryPage1.first.uid)));
+    test('pages through the catalogue', () async {
+      final second = await client.getGallery(page: 2, query: '', filters: []);
+      expect(second, isNotEmpty);
+      expect(second.first.uid, isNot(galleryPage1.first.uid));
     });
-  });
 
-  group('getGallery (with query)', () {
-    test('search returns results', () {
-      expect(galleryWithQuery, isNotEmpty);
+    test('searches by name', () async {
+      final results =
+          await client.getGallery(page: 1, query: 'Ван Піс', filters: []);
+      expect(results, isNotEmpty);
+      expect(results.any((item) => item.title.contains('Ван Піс')), isTrue);
     });
   });
 
   group('getConcrete', () {
-    test('returns a MangaConcreteView', () {
-      expect(concrete, isA<MangaConcreteView>());
-    });
-
-    test('has non-empty title and valid cover URL', () {
+    test('reads the title page', () {
       expect(concrete.title, isNotEmpty);
-      expect(concrete.cover, startsWith('https'));
+      expect(concrete.cover, startsWith('https://manga.in.ua/'));
+      expect(concrete.description, isNotEmpty);
     });
 
-    test('has at least one group with chapters', () {
+    test('lists chapters grouped by team, newest first', () {
       expect(concrete.groups, isNotEmpty);
-      expect(concrete.groups.first.elements, isNotEmpty);
+      final chapters = concrete.groups.first.elements;
+      expect(chapters, isNotEmpty);
+      expect(chapters.first.uid, startsWith('https://manga.in.ua/chapters/'));
+      if (chapters.length > 1 &&
+          chapters.first.number != null &&
+          chapters.last.number != null) {
+        expect(chapters.first.number!, greaterThan(chapters.last.number!));
+      }
     });
   });
 
   group('getPages', () {
-    test('returns a non-empty page list', () {
+    test('returns the page images of a chapter', () async {
+      final pages = await client.getPages(
+        uid: concrete.groups.first.elements.last.uid,
+        data: {},
+      );
       expect(pages.value, isNotEmpty);
+      for (final page in pages.value) {
+        expect(page, startsWith('https://manga.in.ua/'));
+      }
     });
   });
 
   group('getImageHeaders', () {
-    test('returns a Map with expected headers', () async {
-      final headers = await interpreter.runFunction(
-        'getImageHeaders',
-        arguments: {'uid': galleryPage1.first.uid},
-      ) as Map;
-      expect(headers, isA<Map>());
+    test('sends the site as referer', () async {
+      final headers = await client.getImageHeaders(
+        uid: galleryPage1.first.uid,
+        data: {},
+      );
       expect(headers['referer'], equals('https://manga.in.ua/'));
     });
   });
